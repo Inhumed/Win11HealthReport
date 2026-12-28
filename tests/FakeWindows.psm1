@@ -54,11 +54,33 @@ function Get-FakeEventSet {
             $lease = "SAMPLE-LAPTOP lost its lease on 192.0.2.44 for the card with address 00-00-5E-00-53-01."
             New-FakeEvent 'Microsoft-Windows-Dhcp-Client' 1003 3 $day $lease
         }
-    } else {
+        $hive = 'A registry file was corrupted and it has been recovered. Some data might have been lost.'
+        $kernel = 'Microsoft-Windows-Kernel-General'
+        New-FakeEvent $kernel 5 2 2.1 $hive @{} @('0', '\SystemRoot\System32\Config\SOFTWARE')
+        New-FakeEvent $kernel 5 2 6 $hive @{} @('0', '\??\Volume{0}\System Volume Information\SPP\SppCbsHiveStore{0}')
+        foreach ($day in 1, 3, 6) {
+            $stopped = 'The Sample Sync Service service terminated unexpectedly.'
+            New-FakeEvent 'Service Control Manager' 7034 2 $day $stopped @{} @('Sample Sync Service', '1')
+        }
+        foreach ($day in 2, 5) {
+            $popup = @{
+                Caption = 'SampleGame.exe - System Error'
+                Message = 'The code execution cannot proceed because sample140.dll was not found.'
+            }
+            New-FakeEvent 'Application Popup' 26 4 $day $popup.Message $popup
+        }
+    } elseif ($LogName -eq 'Microsoft-Windows-AppLocker/EXE and DLL') {
+        $blocked = 'SAMPLETOOL.EXE was prevented from running.'
+        New-FakeEvent 'Microsoft-Windows-AppLocker' 8004 2 4 $blocked @{} @('EXE', '%OSDRIVE%\USERS\JSAMPLE\SAMPLETOOL.EXE')
+    } elseif ($LogName -eq 'Application') {
         foreach ($day in 1, 2, 4, 6, 7, 11) {
             $crash = 'Faulting application name: SampleEditor.exe. Path: C:\Users\jsample\AppData\Local\SampleEditor.exe'
-            New-FakeEvent 'Application Error' 1000 2 $day $crash @{} @('SampleEditor.exe', '1.0')
+            New-FakeEvent 'Application Error' 1000 2 $day $crash @{} @(
+                'SampleEditor.exe', '1.0', '0', 'SamplePlugin.dll', '1.0', '0', 'c0000005'
+            )
         }
+        $temporary = 'Windows cannot find the local profile and is logging you on with a temporary profile.'
+        New-FakeEvent 'Microsoft-Windows-User Profiles Service' 1511 2 8 $temporary
         New-FakeEvent 'Application Hang' 1002 2 5 'SampleViewer.exe stopped responding.' @{} @('SampleViewer.exe', '2.0')
     }
 }
@@ -72,6 +94,10 @@ function Get-WinEvent {
     param([hashtable]$FilterHashtable, [string]$LogName, [switch]$Oldest, [int]$MaxEvents = 1000)
 
     if ($Oldest) { return New-FakeEvent 'Sample' 1 4 64 }
+    if ($FilterHashtable.LogName -like '*Packaged app*') {
+        Write-Error -Message 'There is not an event log that matches.' -ErrorId 'NoMatchingLogsFound'
+        return
+    }
     $found = Get-FakeEventSet -LogName $FilterHashtable.LogName | Where-Object {
         $_.TimeCreated -ge $FilterHashtable.StartTime -and
         (-not $FilterHashtable.ContainsKey('Id') -or $_.Id -in $FilterHashtable.Id) -and
@@ -162,6 +188,17 @@ function Get-CimInstance {
         }
         'Win32_StartupCommand' {
             @{ Name = 'SampleSync'; Command = '"C:\Users\jsample\AppData\Local\SampleSync\SampleSync.exe" /background' }
+        }
+        'Win32_UserProfile' {
+            @{ LocalPath = 'C:\Users\jsample'; Status = 0; Special = $false }
+            @{ LocalPath = 'C:\Windows\ServiceProfiles\LocalService'; Status = 0; Special = $true }
+        }
+        'Win32_Service' {
+            @{ DisplayName = 'Sample Host'; PathName = 'C:\Windows\system32\svchost.exe -k sample'; StartMode = 'Auto' }
+            @{ DisplayName = 'Sample Updater'; PathName = '"C:\Program Files\Removed\Update.exe" /svc'; StartMode = 'Auto' }
+            @{ DisplayName = 'Sample Helper'; PathName = 'C:\Program Files\Removed\Helper.exe'; StartMode = 'Manual' }
+            @{ DisplayName = 'Sample Protected'; PathName = $null; StartMode = 'Manual' }
+            @{ DisplayName = 'Sample Off'; PathName = 'C:\Removed\Off.exe'; StartMode = 'Disabled' }
         }
         default { throw "The fake device has no class named $ClassName." }
     }
@@ -368,18 +405,34 @@ function Get-ItemProperty {
     param([string]$Path)
 
     Write-Verbose "Fake registry key: $Path"
+    if ($Path -like '*StartupApproved*') { return [PSCustomObject]@{ SampleOff = [byte[]](3, 0, 0, 0) } }
+    if ($Path -like '*\CurrentVersion\Run') {
+        return [PSCustomObject]@{
+            SampleSync = '"C:\Users\jsample\AppData\Local\SampleSync\SampleSync.exe" /background'
+            SampleGone = 'C:\Program Files\Removed App\Gone.exe -tray'
+            SampleOff = 'C:\Removed\Off.exe'
+            SampleShort = 'sample.exe'
+            PSPath = $Path
+        }
+    }
     [PSCustomObject]@{ CurrentBuild = '26100'; UBR = 9999; EditionID = 'Professional'; UEFICA2023Status = 'InProgress' }
 }
 
 function Get-ChildItem {
     <#
     .SYNOPSIS
-        Returns made-up user folders and installed programs.
+        Returns made-up user folders, installed programs, profile entries and startup shortcuts.
     #>
     [CmdletBinding()]
     param([string]$Path)
 
     if ($Path -like '*Users') { return [PSCustomObject]@{ Name = 'jsample'; PSIsContainer = $true } }
+    if ($Path -like '*\Startup') { return [PSCustomObject]@{ Name = 'Sample.lnk'; FullName = "$Path\Sample.lnk" } }
+    if ($Path -like '*\ProfileList') {
+        $entry = [PSCustomObject]@{ PSChildName = 'S-1-5-21-1-2-3-1001.bak' }
+        $entry | Add-Member -MemberType ScriptMethod -Name GetValue -Value { 'C:\Users\jsample' }
+        return $entry
+    }
     $values = @{
         DisplayName = 'Sample Editor'; DisplayVersion = '4.2'; Publisher = 'Sample Software'
         InstallDate = $now.AddDays(-15).ToString('yyyyMMdd')
@@ -404,6 +457,71 @@ function Get-BatteryReportXml {
     [xml]("<BatteryReport xmlns='http://schemas.microsoft.com/battery/2012'><Batteries><Battery><Id>Sample</Id>" +
         '<Chemistry>LiP</Chemistry><DesignCapacity>57000</DesignCapacity><FullChargeCapacity>38000</FullChargeCapacity>' +
         "<CycleCount>412</CycleCount></Battery></Batteries><History>$($history -join '')</History></BatteryReport>")
+}
+
+function Get-FileState {
+    <#
+    .SYNOPSIS
+        Says that files in a folder with Removed in its name are missing, and all others exist.
+    #>
+    [CmdletBinding()]
+    param([string]$Path)
+
+    if ($Path -match 'Removed|^C:\\Program\.exe$' -or $Path -notmatch '\.exe$') { return 'Missing' }
+    'Found'
+}
+
+function Get-FileSizeMB {
+    <#
+    .SYNOPSIS
+        Returns made-up registry file sizes. One user file doesn't exist.
+    #>
+    [CmdletBinding()]
+    param([string]$Path)
+
+    switch -Wildcard ($Path) {
+        '*UsrClass.dat' { return }
+        '*\SOFTWARE' { return 118.5 }
+        default { 21.3 }
+    }
+}
+
+function Get-ShortcutTarget {
+    <#
+    .SYNOPSIS
+        Returns the made-up program behind a shortcut.
+    #>
+    [CmdletBinding()]
+    param([string]$Path)
+
+    Write-Verbose "Fake shortcut: $Path"
+    'C:\Program Files\Sample App\Sample.exe'
+}
+
+function Get-ScheduledTask {
+    <#
+    .SYNOPSIS
+        Returns made-up scheduled tasks, one of them built into Windows.
+    #>
+    [CmdletBinding()]
+    param()
+
+    [PSCustomObject]@{ TaskPath = '\'; TaskName = 'Sample Backup'; State = 'Ready'; Result = 2147942402 }
+    [PSCustomObject]@{ TaskPath = '\Sample\'; TaskName = 'Sample Check'; State = 'Ready'; Result = 1 }
+    [PSCustomObject]@{ TaskPath = '\Sample\'; TaskName = 'Sample Waiting'; State = 'Ready'; Result = 267011 }
+    [PSCustomObject]@{ TaskPath = '\Sample\'; TaskName = 'Sample Off'; State = 'Disabled'; Result = 2147942402 }
+    [PSCustomObject]@{ TaskPath = '\Microsoft\Windows\Sample\'; TaskName = 'Built in'; State = 'Ready'; Result = 2147942402 }
+}
+
+function Get-ScheduledTaskInfo {
+    <#
+    .SYNOPSIS
+        Returns the made-up last run of a task.
+    #>
+    [CmdletBinding()]
+    param([object]$InputObject)
+
+    [PSCustomObject]@{ LastRunTime = $now.AddDays(-2); LastTaskResult = $InputObject.Result }
 }
 
 function Read-LogTail {

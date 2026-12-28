@@ -11,6 +11,7 @@ BeforeAll {
     $savedEnvironment = @{}
     $fakeEnvironment = @{
         SystemRoot = 'C:\Windows'; SystemDrive = 'C:'; ProgramData = 'C:\ProgramData'
+        APPDATA = 'C:\Users\jsample\AppData\Roaming'
         COMPUTERNAME = 'SAMPLE-LAPTOP'; USERNAME = 'jsample'; USERDOMAIN = 'SAMPLE-LAPTOP'
     }
     foreach ($name in $fakeEnvironment.Keys) {
@@ -94,6 +95,206 @@ Describe 'Stability checks' {
     It 'fails instead of reporting zero when the log cannot be read' {
         Mock Get-WinEvent -ModuleName HealthChecks { throw 'Access is denied' }
         { Get-BlueScreenCheck -Settings $settings } | Should -Throw '*denied*'
+    }
+}
+
+Describe 'Failure checks' {
+    It 'names the file an app crashes in' {
+        $details = (Get-AppCrashCheck -Settings $settings).Details
+        $details | Should -Contain 'SampleEditor.exe: 6, 6 of them in SamplePlugin.dll (error 0xc0000005)'
+        $details | Should -Contain 'SampleViewer.exe: 1'
+    }
+
+    It 'warns about an app with a missing component' {
+        $result = Get-AppLaunchCheck -Settings $settings
+        $result.Status | Should -Be 'Warning'
+        $result.Fix | Should -BeLike '*SampleGame.exe*'
+    }
+
+    It 'counts event <Id> from <Provider> as <Expected> failed launches' -TestCases @(
+        @{ Id = 33; Provider = 'SideBySide'; Values = @('Sample.Part,type="win32"', '', 'C:\A\b.exe'); Expected = 1 }
+        @{ Id = 33; Provider = 'SideBySide'; Values = @('Sample.Part,type="win32"', '', 'C:\A\b.dll'); Expected = 0 }
+        @{ Id = 33; Provider = 'Another source'; Values = @('C:\A\b.exe'); Expected = 0 }
+        @{ Id = 5973; Provider = 'Microsoft-Windows-Immersive-Shell'; Values = @('Sample_8wek!App'); Expected = 1 }
+        @{ Id = 5973; Provider = 'Microsoft-Windows-Immersive-Shell'; Values = @(); Expected = 1 }
+    ) {
+        $record = New-FakeEvent $Provider $Id 2 1 '' @{} $Values
+        Mock Get-RecentEvent -ModuleName HealthChecks { }
+        Mock Get-RecentEvent -ModuleName HealthChecks -ParameterFilter { $Id -contains $record.Id } {
+            $record
+        }.GetNewClosure()
+        (Get-AppLaunchCheck -Settings $settings).Value | Should -BeLike "$Expected failed*"
+    }
+
+    It 'leaves crash windows out of the failed launches' {
+        $text = @{ Caption = 'b.exe - Application Error'; Message = 'The memory could not be read.' }
+        $record = New-FakeEvent 'Application Popup' 26 4 1 '' $text
+        Mock Get-RecentEvent -ModuleName HealthChecks { }
+        Mock Get-RecentEvent -ModuleName HealthChecks -ParameterFilter { $Id -contains 26 } { $record }.GetNewClosure()
+        (Get-AppLaunchCheck -Settings $settings).Value | Should -BeLike '0 failed*'
+    }
+
+    It 'lists a blocked app, and says which log this PC lacks' {
+        $result = Get-BlockedAppCheck -Settings $settings
+        $result.Status | Should -Be 'Warning'
+        $result.Details[0] | Should -BeLike 'SAMPLETOOL.EXE: 1*'
+        $result.Details[-1] | Should -BeLike '*Packaged app*'
+    }
+
+    It 'does not call blocked apps healthy when no log exists' {
+        Mock Get-WinEvent -ModuleName HealthChecks {
+            Write-Error -Message 'None' -ErrorId 'NoMatchingLogsFound' -ErrorAction Stop
+        }
+        (Get-BlockedAppCheck -Settings $settings).Status | Should -Be 'CouldNotCheck'
+    }
+
+    It 'fails instead of reporting zero when a log cannot be read' {
+        Mock Get-WinEvent -ModuleName HealthChecks { throw 'Access is denied' }
+        { Get-BlockedAppCheck -Settings $settings } | Should -Throw '*denied*'
+        { Get-ServiceFailureCheck -Settings $settings } | Should -Throw '*denied*'
+        { Get-AppLaunchCheck -Settings $settings } | Should -Throw '*denied*'
+    }
+
+    It 'warns about a service that keeps failing, not one that failed once' {
+        (Get-ServiceFailureCheck -Settings $settings).Fix | Should -BeLike '*Sample Sync Service*'
+        $record = New-FakeEvent 'Service Control Manager' 7000 2 1 '' @{} @('Sample Service', '%%2')
+        Mock Get-RecentEvent -ModuleName HealthChecks { $record }.GetNewClosure()
+        $result = Get-ServiceFailureCheck -Settings $settings
+        $result.Status | Should -Be 'Healthy'
+        $result.Value | Should -BeLike '1 in*'
+    }
+
+    It 'counts only real failures of installed programs'' tasks' {
+        $result = Get-ScheduledTaskCheck -Settings $settings
+        $result.Value | Should -Be '1 failed on their last run'
+        $result.Details[0] | Should -BeLike '\Sample Backup: result 0x80070002*'
+        $result.Details -join ' ' | Should -Match 'Sample Check: result 0x1.*not counted'
+        $result.Details -join ' ' | Should -Not -Match 'Sample Waiting|Sample Off|Built in'
+    }
+
+    It 'does not call tasks healthy when none can be read' {
+        Mock Get-ScheduledTaskInfo -ModuleName HealthChecks { throw 'Access is denied' }
+        { Get-ScheduledTaskCheck -Settings $settings } | Should -Throw '*no results*'
+    }
+
+    It 'reads task result <Code> as <Expected>' -TestCases @(
+        @{ Code = 0; Expected = 'Ok' }
+        @{ Code = 0x41301; Expected = 'Ok' }
+        @{ Code = 2147946720; Expected = 'Ok' }
+        @{ Code = 3221225786; Expected = 'Ok' }
+        @{ Code = 1; Expected = 'Unclear' }
+        @{ Code = 2147942402; Expected = 'Failed' }
+        @{ Code = -2147024894; Expected = 'Failed' }
+    ) {
+        InModuleScope HealthChecks -Parameters @{ Code = $Code } {
+            param($Code)
+            Get-TaskOutcome -ResultCode $Code
+        } | Should -Be $Expected
+    }
+}
+
+Describe 'Registry checks' {
+    It 'counts damage to a Windows registry file but not to a backup''s' {
+        $result = Get-RegistryDamageCheck -Settings $settings
+        $result.Status | Should -Be 'Warning'
+        $result.Value | Should -BeLike '1 recovered*'
+        $result.Details -join ' ' | Should -Match 'SppCbsHiveStore.*not counted'
+    }
+
+    It 'counts damage when the event names no file' {
+        $record = New-FakeEvent 'Microsoft-Windows-Kernel-General' 5 2 1
+        Mock Get-RecentEvent -ModuleName HealthChecks { $record }.GetNewClosure()
+        (Get-RegistryDamageCheck -Settings $settings).Status | Should -Be 'Warning'
+    }
+
+    It 'rates profile status <Flags> as <Expected>' -TestCases @(
+        @{ Flags = 0; Expected = 'Healthy' }
+        @{ Flags = 2; Expected = 'Healthy' }
+        @{ Flags = 1; Expected = 'Problem' }
+        @{ Flags = 10; Expected = 'Problem' }
+    ) {
+        Mock Get-RecentEvent -ModuleName HealthChecks { }
+        Mock Get-ChildItem -ModuleName HealthChecks { }
+        Mock Get-CimInstance -ModuleName HealthChecks {
+            [PSCustomObject]@{ LocalPath = 'C:\Users\jsample'; Status = $Flags }
+        }.GetNewClosure()
+        (Get-UserProfileCheck -Settings $settings).Status | Should -Be $Expected
+    }
+
+    It 'warns about a leftover .bak profile entry' {
+        $result = Get-UserProfileCheck -Settings $settings
+        $result.Status | Should -Be 'Warning'
+        $result.Details[0] | Should -BeLike 'Leftover backup entry*.bak for C:\Users\jsample'
+    }
+
+    It 'finds broken startup entries and skips the ones turned off' {
+        $result = Get-BrokenStartupCheck
+        $result.Status | Should -Be 'Warning'
+        $result.Details -join ' ' | Should -Match 'SampleGone: '
+        $result.Details -join ' ' | Should -Not -Match 'SampleOff: |SampleSync: |Sample.lnk: '
+        $result.Details -join ' ' | Should -Match '1 could not be judged'
+    }
+
+    It 'copes with a startup key that holds no values' {
+        Mock Get-ItemProperty -ModuleName HealthChecks { }
+        (Get-BrokenStartupCheck).Status | Should -Be 'Healthy'
+    }
+
+    It 'counts a broken service only when it starts with Windows' {
+        $result = Get-BrokenServiceCheck
+        $result.Value | Should -Be '1 point to a missing file'
+        $result.Details[0] | Should -BeLike 'Sample Updater: *'
+        $result.Details[1] | Should -BeLike 'Sample Helper: *not counted)'
+        $result.Details -join ' ' | Should -Not -Match 'Sample Off'
+    }
+
+    It 'rates a <SizeMB> MB <File> file as <Expected>' -TestCases @(
+        @{ File = 'SOFTWARE'; SizeMB = 300; Expected = 'Healthy' }
+        @{ File = 'SOFTWARE'; SizeMB = 600; Expected = 'Warning' }
+        @{ File = 'SOFTWARE'; SizeMB = 1200; Expected = 'Problem' }
+        @{ File = 'SYSTEM'; SizeMB = 300; Expected = 'Warning' }
+    ) {
+        Mock Get-FileSizeMB -ModuleName HealthChecks { }
+        Mock Get-FileSizeMB -ModuleName HealthChecks -ParameterFilter { $Path -like "*\$File" } {
+            $SizeMB
+        }.GetNewClosure()
+        (Get-RegistrySizeCheck -Settings $settings).Status | Should -Be $Expected
+    }
+
+    It 'fails instead of reporting healthy when no registry file is found' {
+        Mock Get-FileSizeMB -ModuleName HealthChecks { }
+        { Get-RegistrySizeCheck -Settings $settings } | Should -Throw '*No registry files*'
+    }
+
+    It 'reads the program from <Command>' -TestCases @(
+        @{ Command = '"C:\A B\c.exe" /x "d"'; Expected = @('C:\A B\c.exe') }
+        @{ Command = 'C:\A\c.exe -k "d e"'; Expected = @('C:\A\c.exe', 'C:\A\c.exe -k', 'C:\A\c.exe -k.exe') }
+        @{ Command = 'C:\A B\c.exe /x'; Expected = @('C:\A', 'C:\A.exe', 'C:\A B\c.exe') }
+        @{ Command = '\??\C:\A\c.exe'; Expected = @('C:\A\c.exe') }
+        @{ Command = '\SystemRoot\System32\c.exe'; Expected = @('C:\Windows\System32\c.exe') }
+        @{ Command = 'system32\c.exe'; Expected = @('C:\Windows\system32\c.exe') }
+        @{ Command = '\\server\share\c.exe'; Expected = @() }
+        @{ Command = 'c.exe /x'; Expected = @() }
+        @{ Command = ''; Expected = @() }
+    ) {
+        $found = @(InModuleScope HealthChecks -Parameters @{ Command = $Command } {
+                param($Command)
+                Get-CommandPathCandidate -Command $Command
+            })
+        $found -join '|' | Should -Be ($Expected -join '|')
+    }
+
+    It 'tells a real file from a missing one and from one it may not look at' {
+        $file = Join-Path -Path $TestDrive -ChildPath 'real.txt'
+        Set-Content -Path $file -Value 'text'
+        InModuleScope HealthChecks -Parameters @{ File = $file; Folder = "$TestDrive" } {
+            param($File, $Folder)
+            Get-FileState-Real -Path $File | Should -Be 'Found'
+            Get-FileState-Real -Path "$File.gone" | Should -Be 'Missing'
+            Get-FileState-Real -Path $Folder | Should -Be 'Missing'
+            Get-FileSizeMB-Real -Path $File | Should -Be 0
+            Get-FileSizeMB-Real -Path "$File.gone" | Should -BeNullOrEmpty
+        }
     }
 }
 

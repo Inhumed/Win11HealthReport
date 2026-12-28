@@ -25,7 +25,9 @@ Copy-Item -Path (Join-Path -Path $projectPath -ChildPath 'Invoke-HealthReport.ps
 $fakeModule = Join-Path -Path $PSScriptRoot -ChildPath 'FakeWindows.psm1'
 
 # These are defined inside the modules, so rename the real ones to let the fakes take their place.
-$replaced = 'Get-BatteryReportXml', 'Read-LogTail', 'Test-IsAdmin'
+$replaced = @(
+    'Get-BatteryReportXml', 'Read-LogTail', 'Test-IsAdmin', 'Get-FileState', 'Get-FileSizeMB', 'Get-ShortcutTarget'
+)
 foreach ($moduleName in 'DeviceInventory', 'HealthChecks', 'HealthRunner', 'HealthReport') {
     $source = Join-Path -Path $projectPath -ChildPath "modules\$moduleName.psm1"
     $text = Get-Content -Path $source -Raw -Encoding UTF8
