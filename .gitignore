@@ -1,0 +1,23 @@
+# Generated reports and logs hold real computer names, serial numbers and IP addresses.
+# The made-up examples in docs/sample/ are the only reports that belong here.
+logs/
+reports/
+HealthReport-*/
+*.log
+results.json
+/report.html
+/logs-for-llm.md
+
+# Personal settings files
+*.local.psd1
+
+# Test output
+TestResults/
+testResults.xml
+coverage.xml
+
+# Windows and editors
+Thumbs.db
+Desktop.ini
+.vs/
+.vscode/
