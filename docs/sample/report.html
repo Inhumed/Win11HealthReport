@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>Health report: SAMPLE-LAPTOP</title>
+<style>:root { color-scheme: light dark; --page: #f6f7f9; --card: #fff; --text: #1c2330; --muted: #596273; --line: #dde1e8;
+  --link: #0b5cad; --bad: #a4161a; --bad-bg: #fde8e8; --warn: #7a4b00; --warn-bg: #fff1d6; --good: #17603a;
+  --good-bg: #e2f4e9; --none: #485063; --none-bg: #e8ebf1; }
+@media (prefers-color-scheme: dark) { :root { --page: #14171d; --card: #1d222b; --text: #e7eaf0; --muted: #a3acbc;
+  --line: #333b48; --link: #83bdf5; --bad: #ffb3b3; --bad-bg: #55191c; --warn: #ffd58a; --warn-bg: #4a3408;
+  --good: #a0e2bb; --good-bg: #173d28; --none: #c9d0dd; --none-bg: #343c4a; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--text); font: 16px/1.5 "Segoe UI", system-ui, sans-serif; }
+main { max-width: 960px; margin: 0 auto; padding: 32px 20px 64px; }
+h1 { font-size: 28px; line-height: 1.25; margin: 0 0 4px; }
+h2 { font-size: 20px; margin: 40px 0 12px; }
+h3 { font-size: 16px; margin: 0; }
+p { margin: 6px 0; }
+a { color: var(--link); }
+.muted, summary { color: var(--muted); }
+.counts { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 0; padding: 0; list-style: none; }
+.badge { display: inline-block; padding: 2px 10px; border-radius: 6px; font-size: 14px; font-weight: 600;
+  white-space: nowrap; background: var(--none-bg); color: var(--none); }
+.badge.problem { background: var(--bad-bg); color: var(--bad); }
+.badge.warning { background: var(--warn-bg); color: var(--warn); }
+.badge.healthy { background: var(--good-bg); color: var(--good); }
+.group, .section { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 0 16px; }
+.section { margin: 0 0 10px; padding: 12px 16px; }
+.section > summary { color: var(--text); font-weight: 600; }
+.check { padding: 14px 0; border-top: 1px solid var(--line); }
+.check:first-child { border-top: 0; }
+.check-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+summary { cursor: pointer; }
+ul { margin: 6px 0; padding-left: 20px; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; margin-top: 8px; }
+th, td { text-align: left; vertical-align: top; padding: 7px 14px 7px 0; border-bottom: 1px solid var(--line); }
+td { overflow-wrap: anywhere; min-width: 104px; }
+code { font-family: Consolas, monospace; font-size: 13px; }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 20px; margin: 0; padding: 14px 0; }
+dt { color: var(--muted); }
+dd { margin: 0; overflow-wrap: anywhere; }
+@media print { body { background: #fff; } .check { break-inside: avoid; } }</style>
+</head>
+<body><main>
+<h1>2 to fix, 10 to look at, 1 not checked.</h1>
+<p class="muted">Health report for SAMPLE-LAPTOP, made 2026-12-28 01:31:57. History covers up to 30 days. It includes network addresses and a serial number, so take care who you share it with.</p>
+<ul class="counts"><li><span class="badge problem">Problem</span> 2</li><li><span class="badge warning">Warning</span> 10</li><li><span class="badge couldnotcheck">Couldn&#39;t check</span> 1</li><li><span class="badge healthy">Healthy</span> 13</li></ul>
+<h2>Needs attention</h2><div class="group">
+<div class="check">
+<div class="check-head"><h3>Free space on drive C</h3><span class="badge problem">Problem</span></div>
+<p>9 GB free of 238 GB (4%)</p>
+<p class="fix"><b>What to do:</b> Open Settings &gt; System &gt; Storage and use Cleanup recommendations, or move large files elsewhere.</p>
+<details><summary>Details</summary><ul><li>Healthy means: Over 15% or 50 GB free</li></ul></details>
+</div>
+<div class="check">
+<div class="check-head"><h3>Windows version support</h3><span class="badge problem">Problem</span></div>
+<p>24H2, updates ended 2026-10-13</p>
+<p class="fix"><b>What to do:</b> Install the newest Windows 11 version from Settings &gt; Windows Update.</p>
+<details><summary>Details</summary><ul><li>Healthy means: Still gets updates from Microsoft</li><li>Build 26100.9999, edition Professional</li></ul></details>
+</div>
+<div class="check">
+<div class="check-head"><h3>Blue screens</h3><span class="badge warning">Warning</span></div>
+<p>1 in the last 30 days</p>
+<p class="fix"><b>What to do:</b> Install driver and firmware updates from the PC maker, and undo any recent hardware or driver change.</p>
+<details><summary>Details</summary><ul><li>Healthy means: None</li><li>The System log covers the full 30 days.</li><li>Blue screen: 2026-12-25 23:07</li><li>Stop code 0x0000009F on 2026-12-25 23:07</li></ul></details>
+</div>
+<div class="check">
+<div class="check-head"><h3>Abrupt shutdowns</h3><span class="badge warning">Warning</span></div>
+<p>1 in the last 30 days</p>
+<p class="fix"><b>What to do:</b> If you didn&#39;t cut the power yourself, check the power supply, battery, overheating and freezes.</p>
+<details><summary>Details</summary><ul><li>Healthy means: None</li><li>The System log covers the full 30 days.</li><li>Power button held down: 1</li><li>Abrupt restart: 2026-12-18 15:55</li></ul></details>
+</div>
+<div class="check">
+<div class="check-head"><h3>App crashes and freezes</h3><span class="badge warning">Warning</span></div>
+<p>7 in the last 30 days</p>
+<p class="fix"><b>What to do:</b> Update, repair or reinstall: SampleEditor.exe.</p>
+<details><summary>Details</summary><ul><li>Healthy means: Under 5 for any one app</li><li>The Application log covers the full 30 days.</li><li>SampleEditor.exe: 6</li><li>SampleViewer.exe: 1</li></ul></details>
+</div>
+<div class="check">
+<div class="check-head"><h3>Reliability score</h3><span class="badge warning">Warning</span></div>
+<p>4.4 out of 10</p>
+<p class="fix"><b>What to do:</b> Run &quot;perfmon /rel&quot; to see which days and programs pulled the score down.</p>
+<details><summary>Details</summary><ul><li>Healthy means: 5 or higher out of 10</li><li>Scored 2026-12-27 22:31</li></ul></details>
+</div>
+<div class="check">
+<div class="check-head"><h3>Last security update</h3><span class="badge warning">Warning</span></div>
+<p>KB0000001, 52 days ago</p>
+<p class="fix"><b>What to do:</b> Open Settings &gt; Windows Update and install what is waiting.</p>
+<details><summary>Details</summary><ul><li>Healthy means: Under 45 days ago</li><li>Installed 2026-11-06</li></ul></details>
+</div>
+<div class="check">
+<div class="check-head"><h3>Failed updates</h3><span class="badge warning">Warning</span></div>
+<p>1 still failing</p>
+<p class="fix"><b>What to do:</b> Restart, then retry in Settings &gt; Windows Update. If it fails again, look up the error code.</p>
+<details><summary>Details</summary><ul><li>Healthy means: None</li><li>3 install attempts in the last 30 days</li><li>2026-12 Security Update (KB0000004) (26100.0000) (error 0x80240017)</li></ul></details>
+</div>
+<div class="check">
+<div class="check-head"><h3>Pending restart</h3><span class="badge warning">Warning</span></div>
+<p>Restart needed</p>
+<p class="fix"><b>What to do:</b> Save your work and restart.</p>
+<details><summary>Details</summary><ul><li>Healthy means: No restart waiting</li><li>Windows Update is waiting</li></ul></details>
+</div>
+<div class="check">
+<div class="check-head"><h3>Secure Boot certificates</h3><span class="badge warning">Warning</span></div>
+<p>Update status: InProgress</p>
+<p class="fix"><b>What to do:</b> Install Windows updates and the PC maker&#39;s latest firmware. See support.microsoft.com/help/5062710.</p>
+<details><summary>Details</summary><ul><li>Healthy means: 2023 certificates installed</li></ul></details>
+</div>
+<div class="check">
+<div class="check-head"><h3>Battery 1</h3><span class="badge warning">Warning</span></div>
+<p>Holds 67% of its original capacity</p>
+<p class="fix"><b>What to do:</b> Expect shorter battery life, and plan a replacement if that gets in the way.</p>
+<details><summary>Details</summary><ul><li>Healthy means: 70% or more of its original capacity</li><li>Charge cycles: 412</li></ul></details>
+</div>
+<div class="check">
+<div class="check-head"><h3>Devices and drivers</h3><span class="badge warning">Warning</span></div>
+<p>1 not working properly</p>
+<p class="fix"><b>What to do:</b> Install the driver from the PC maker. Code 28 means no driver is installed.</p>
+<details><summary>Details</summary><ul><li>Healthy means: No faults in Device Manager</li><li>Sample Fingerprint Reader: Device Manager code 28</li><li>1 turned off on purpose, not counted</li></ul></details>
+</div>
+<div class="check">
+<div class="check-head"><h3>Drive wear: Sample USB Drive</h3><span class="badge couldnotcheck">Couldn&#39;t check</span></div>
+<p>This drive doesn&#39;t report its wear to Windows.</p>
+<details><summary>Details</summary><ul><li>Healthy means: Wear under 80% and no uncorrected errors</li></ul></details>
+</div>
+</div>
+<h2>Security: no action needed</h2><div class="group">
+<div class="check">
+<div class="check-head"><h3>Antivirus</h3><span class="badge healthy">Healthy</span></div>
+<p>Microsoft Defender real-time protection is on</p>
+<details><summary>Details</summary><ul><li>Healthy means: Real-time protection on</li></ul></details>
+</div>
+<div class="check">
+<div class="check-head"><h3>Virus definitions</h3><span class="badge healthy">Healthy</span></div>
+<p>0 days old</p>
+<details><summary>Details</summary><ul><li>Healthy means: Under 3 days old</li></ul></details>
+</div>
+<div class="check">
+<div class="check-head"><h3>Last virus scan</h3><span class="badge healthy">Healthy</span></div>
+<p>3 days ago</p>
+<details><summary>Details</summary><ul><li>Healthy means: Under 14 days ago</li></ul></details>
+</div>
+<div class="check">
+<div class="check-head"><h3>Windows Firewall</h3><span class="badge healthy">Healthy</span></div>
+<p>On for every network type</p>
+<details><summary>Details</summary><ul><li>Healthy means: On for every network type</li><li>Domain: enabled = True</li><li>Private: enabled = True</li><li>Public: enabled = True</li></ul></details>
+</div>
+<div class="check">
+<div class="check-head"><h3>Windows drive encryption</h3><span class="badge healthy">Healthy</span></div>
+<p>Protection is on</p>
+<details><summary>Details</summary><ul><li>Healthy means: Protection on</li><li>State: FullyEncrypted, 100% encrypted</li></ul></details>
+</div>
+<div class="check">
+<div class="check-head"><h3>Security chip (TPM)</h3><span class="badge healthy">Healthy</span></div>
+<p>Present and ready</p>
+<details><summary>Details</summary><ul><li>Healthy means: Present and ready</li></ul></details>
+</div>
+<div class="check">
+<div class="check-head"><h3>Secure Boot</h3><span class="badge healthy">Healthy</span></div>
+<p>On</p>
+<details><summary>Details</summary><ul><li>Healthy means: On</li></ul></details>
+</div>
+</div>
+<h2>Stability: no action needed</h2><div class="group">
+<div class="check">
+<div class="check-head"><h3>Time since last restart</h3><span class="badge healthy">Healthy</span></div>
+<p>2 days</p>
+<details><summary>Details</summary><ul><li>Healthy means: Under 14 days</li><li>Last start: 2026-12-25 23:07</li></ul></details>
+</div>
+</div>
+<h2>Storage: no action needed</h2><div class="group">
+<div class="check">
+<div class="check-head"><h3>Free space on drive D</h3><span class="badge healthy">Healthy</span></div>
+<p>412 GB free of 931 GB (44%)</p>
+<details><summary>Details</summary><ul><li>Healthy means: Over 15% or 50 GB free</li></ul></details>
+</div>
+<div class="check">
+<div class="check-head"><h3>Drive health: Sample NVMe 256GB</h3><span class="badge healthy">Healthy</span></div>
+<p>Windows reports: Healthy</p>
+<details><summary>Details</summary><ul><li>Healthy means: Healthy</li><li>Type: SSD, connected by NVMe</li></ul></details>
+</div>
+<div class="check">
+<div class="check-head"><h3>Drive health: Sample USB Drive</h3><span class="badge healthy">Healthy</span></div>
+<p>Windows reports: Healthy</p>
+<details><summary>Details</summary><ul><li>Healthy means: Healthy</li><li>Type: Unspecified, connected by USB</li></ul></details>
+</div>
+<div class="check">
+<div class="check-head"><h3>Drive wear: Sample NVMe 256GB</h3><span class="badge healthy">Healthy</span></div>
+<p>12% worn, 0 uncorrected errors</p>
+<details><summary>Details</summary><ul><li>Healthy means: Wear under 80% and no uncorrected errors</li><li>Temperature: 41 C</li><li>Powered on for 5210 hours</li></ul></details>
+</div>
+<div class="check">
+<div class="check-head"><h3>Disk errors</h3><span class="badge healthy">Healthy</span></div>
+<p>0 in the last 30 days</p>
+<details><summary>Details</summary><ul><li>Healthy means: None</li><li>The System log covers the full 30 days.</li></ul></details>
+</div>
+</div>
+<h2>About this device</h2>
+<div class="group"><dl><dt>Computer name</dt><dd>SAMPLE-LAPTOP</dd><dt>Joined to</dt><dd>Workgroup WORKGROUP</dd><dt>Make and model</dt><dd>LENOVO Sample Laptop 14</dd><dt>Serial number</dt><dd>SAMPLE00123</dd><dt>Windows</dt><dd>Microsoft Windows 11 Pro (build 26100)</dd><dt>Processor</dt><dd>Sample CPU 8-Core</dd><dt>Memory</dt><dd>16 GB</dd><dt>Graphics</dt><dd>Sample Graphics</dd><dt>Windows installed</dt><dd>2025-11-23</dd><dt>Last started</dt><dd>2026-12-25 23:07</dd></dl></div>
+<h2>Hardware and network</h2>
+<details class="section"><summary>Network adapters (2)</summary>
+<div class="scroll"><table><thead><tr><th>Name</th><th>Hardware</th><th>Status</th><th>Speed</th><th>IP Addresses</th><th>Gateway</th><th>DNS Servers</th><th>DHCP</th><th>Mac Address</th></tr></thead><tbody>
+<tr><td>Wi-Fi</td><td>Sample Wi-Fi Adapter</td><td>Up</td><td>866.7 Mbps</td><td>192.0.2.44, 2001:db8::44</td><td>192.0.2.1</td><td>192.0.2.53, 198.51.100.53</td><td>On</td><td>00-00-5E-00-53-01</td></tr>
+<tr><td>Ethernet</td><td>Sample Ethernet</td><td>Disconnected</td><td>0 bps</td><td></td><td></td><td></td><td>On</td><td>00-00-5E-00-53-02</td></tr>
+</tbody></table></div></details>
+<details class="section"><summary>BIOS and firmware (9)</summary><p>Only settings the maker publishes to Windows can be listed. Password settings are left out.</p>
+<div class="scroll"><table><thead><tr><th>Setting</th><th>Value</th><th>Source</th></tr></thead><tbody>
+<tr><td>BIOS maker</td><td>Sample Firmware</td><td>Windows</td></tr>
+<tr><td>BIOS version</td><td>S1.23</td><td>Windows</td></tr>
+<tr><td>BIOS date</td><td>2025-03-14</td><td>Windows</td></tr>
+<tr><td>Motherboard</td><td>Sample Boards SB-100</td><td>Windows</td></tr>
+<tr><td>Boot mode</td><td>UEFI</td><td>Windows</td></tr>
+<tr><td>Virtualization</td><td>On</td><td>Windows</td></tr>
+<tr><td>SecureBoot</td><td>Enable</td><td>LENOVO</td></tr>
+<tr><td>WakeOnLAN</td><td>ACOnly</td><td>LENOVO</td></tr>
+<tr><td>ThunderboltAccess</td><td>Enable</td><td>LENOVO</td></tr>
+</tbody></table></div></details>
+<details class="section"><summary>Memory modules (2)</summary>
+<div class="scroll"><table><thead><tr><th>Slot</th><th>Size</th><th>Speed</th><th>Maker</th><th>Part Number</th></tr></thead><tbody>
+<tr><td>DIMM 0</td><td>8 GB</td><td>5600 MT/s</td><td>Sample Memory</td><td>SM-8G-5600</td></tr>
+<tr><td>DIMM 1</td><td>8 GB</td><td>5600 MT/s</td><td>Sample Memory</td><td>SM-8G-5600</td></tr>
+</tbody></table></div></details>
+<details class="section"><summary>Battery (1)</summary>
+<div class="scroll"><table><thead><tr><th>Number</th><th>Health Percent</th><th>Design Capacity Wh</th><th>Full Charge Capacity Wh</th><th>Cycle Count</th><th>Chemistry</th></tr></thead><tbody>
+<tr><td>1</td><td>67</td><td>57</td><td>38</td><td>412</td><td>LiP</td></tr>
+</tbody></table></div></details>
+<details class="section"><summary>Battery capacity by month (6)</summary>
+<div class="scroll"><table><thead><tr><th>Date</th><th>Full Charge Capacity Wh</th></tr></thead><tbody>
+<tr><td>2026-07-28</td><td>41</td></tr>
+<tr><td>2026-08-28</td><td>40.4</td></tr>
+<tr><td>2026-09-28</td><td>39.8</td></tr>
+<tr><td>2026-10-28</td><td>39.2</td></tr>
+<tr><td>2026-11-28</td><td>38.6</td></tr>
+<tr><td>2026-12-28</td><td>38</td></tr>
+</tbody></table></div></details>
+<h2>Recent changes</h2>
+<details class="section"><summary>Installed patches (3)</summary><p>Windows usually lists only the latest cumulative update, which includes the earlier ones.</p>
+<div class="scroll"><table><thead><tr><th>Patch</th><th>Type</th><th>Installed</th></tr></thead><tbody>
+<tr><td>KB0000001</td><td>Security Update</td><td>2026-11-06</td></tr>
+<tr><td>KB0000002</td><td>Update</td><td>2026-10-09</td></tr>
+<tr><td>KB0000003</td><td>Update</td><td>Not recorded</td></tr>
+</tbody></table></div></details>
+<details class="section"><summary>Update history (3)</summary><p>Last 90 days, including failures. Daily virus definition updates are left out.</p>
+<div class="scroll"><table><thead><tr><th>Date</th><th>Update</th><th>Action</th><th>Result</th></tr></thead><tbody>
+<tr><td>2026-12-16</td><td>Sample Wireless - Net - 23.60.1.2</td><td>Install</td><td>Done</td></tr>
+<tr><td>2026-12-10</td><td>2026-12 Security Update (KB0000004) (26100.0000)</td><td>Install</td><td>Failed (0x80240017)</td></tr>
+<tr><td>2026-11-06</td><td>2026-11 Security Update (KB0000001) (26100.0000)</td><td>Install</td><td>Done</td></tr>
+</tbody></table></div></details>
+<details class="section"><summary>Drivers installed recently (1)</summary><p>Last 90 days. A Windows version upgrade reinstalls most drivers at once.</p>
+<div class="scroll"><table><thead><tr><th>Installed</th><th>Device</th><th>Type</th></tr></thead><tbody>
+<tr><td>2026-12-24 01:31</td><td>Sample Graphics</td><td>Display</td></tr>
+</tbody></table></div></details>
+<details class="section"><summary>Programs installed recently (1)</summary><p>Last 90 days. Store apps, and programs with no install date, are not listed.</p>
+<div class="scroll"><table><thead><tr><th>Name</th><th>Version</th><th>Publisher</th><th>Installed</th></tr></thead><tbody>
+<tr><td>Sample Editor</td><td>4.2</td><td>Sample Software</td><td>2026-12-13</td></tr>
+</tbody></table></div></details>
+<h2>Drivers and startup</h2>
+<details class="section"><summary>Installed drivers (4)</summary><p>Newest first. Windows&#39; own drivers often show 2006 on purpose, so an old date is no fault.</p>
+<div class="scroll"><table><thead><tr><th>Device</th><th>Type</th><th>Provider</th><th>Version</th><th>Date</th><th>Signed</th><th>Copies</th></tr></thead><tbody>
+<tr><td>Sample Graphics</td><td>DISPLAY</td><td>Sample Graphics</td><td>32.0.15.6094</td><td>2026-10-21</td><td>True</td><td>1</td></tr>
+<tr><td>Sample Wi-Fi Adapter</td><td>NET</td><td>Sample Wireless</td><td>23.60.1.2</td><td>2025-06-02</td><td>True</td><td>1</td></tr>
+<tr><td>Sample Audio</td><td>MEDIA</td><td>Sample Audio</td><td>6.0.9700.1</td><td>2025-01-15</td><td>True</td><td>1</td></tr>
+<tr><td>System timer</td><td>SYSTEM</td><td>Microsoft</td><td>10.0.26100.1</td><td>2006-06-21</td><td>True</td><td>1</td></tr>
+</tbody></table></div></details>
+<details class="section"><summary>Programs that start with Windows (1)</summary>
+<div class="scroll"><table><thead><tr><th>Name</th><th>Command</th></tr></thead><tbody>
+<tr><td>SampleSync</td><td>&quot;C:\Users\jsample\AppData\Local\SampleSync\SampleSync.exe&quot; /background</td></tr>
+</tbody></table></div></details>
+<h2>Logs</h2>
+<p><a href="logs-for-llm.md">logs-for-llm.md</a> combines the results and recent errors for an LLM.</p>
+<p>Read it through before you share it: masking can miss things.</p>
+<p>Folder links open in the browser and only work on this device.</p>
+<p>To use File Explorer, press Win+R and paste the path. Some folders open only for administrators.</p>
+<div class="scroll"><table><thead><tr><th>Log</th><th>What it shows</th><th>Path</th><th></th></tr>
+</thead><tbody>
+<tr><td>Event logs</td><td>Crashes, errors and warnings. Open in Event Viewer.</td><td><code>C:\Windows\System32\winevt\Logs</code></td><td><a href="file:///C:/Windows/System32/winevt/Logs">Open folder</a></td></tr>
+<tr><td>Windows component log</td><td>System file repairs and update installs</td><td><code>C:\Windows\Logs\CBS\CBS.log</code></td><td><a href="file:///C:/Windows/Logs/CBS">Open folder</a></td></tr>
+<tr><td>Windows image log</td><td>DISM repairs and feature changes</td><td><code>C:\Windows\Logs\DISM\dism.log</code></td><td><a href="file:///C:/Windows/Logs/DISM">Open folder</a></td></tr>
+<tr><td>Driver install log</td><td>Every driver and device install</td><td><code>C:\Windows\INF\setupapi.dev.log</code></td><td><a href="file:///C:/Windows/INF">Open folder</a></td></tr>
+<tr><td>Windows setup errors</td><td>Errors from Windows setup and upgrades</td><td><code>C:\Windows\Panther\setuperr.log</code></td><td>Not on this device</td></tr>
+<tr><td>Blue screen dumps</td><td>One file for each blue screen. Open with WinDbg.</td><td><code>C:\Windows\Minidump</code></td><td>Not on this device</td></tr>
+<tr><td>App crash reports</td><td>Crash reports Windows saved</td><td><code>C:\ProgramData\Microsoft\Windows\WER\ReportArchive</code></td><td><a href="file:///C:/ProgramData/Microsoft/Windows/WER/ReportArchive">Open folder</a></td></tr>
+</tbody></table></div>
+</main></body></html>
