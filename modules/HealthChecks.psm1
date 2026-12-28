@@ -120,7 +120,8 @@ function Get-RegistryValue {
 
     if (-not (Test-Path -Path $Path)) { return }
     $properties = Get-ItemProperty -Path $Path
-    if ($properties.PSObject.Properties[$Name]) { $properties.$Name }
+    # Windows returns nothing for a key that holds no values.
+    if ($null -ne $properties -and $properties.PSObject.Properties[$Name]) { $properties.$Name }
 }
 
 function Get-RecentEvent {
@@ -236,6 +237,127 @@ function Get-EventDateLine {
     foreach ($record in $newestFirst) {
         '{0}: {1:yyyy-MM-dd HH:mm}' -f $Label, $record.TimeCreated
     }
+}
+
+function Get-EventProgramPath {
+    <#
+    .SYNOPSIS
+        Finds the program, script or app that an event is about, or returns nothing when it names none.
+
+    .DESCRIPTION
+        Each kind of event keeps this in a different place, so take the first value that looks like
+        a file path or a Store app ID.
+
+    .PARAMETER EventRecord
+        Event from Get-WinEvent.
+
+    .EXAMPLE
+        Get-EventProgramPath -EventRecord $event
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][object]$EventRecord)
+
+    # A backslash, then a file name with an extension at the very end: C:\Apps\Sample.exe
+    $filePath = '\\[^\\/:*?"<>|]+\.[A-Za-z0-9]{2,5}$'
+    # Package name, exclamation mark, app name: Sample.App_8wekyb3d8bbwe!App
+    $storeAppId = '^[^\s\\]+![^\s\\]+$'
+    foreach ($property in $EventRecord.Properties) {
+        $text = ([string]$property.Value).Trim()
+        if ($text -match $filePath -or $text -match $storeAppId) { return $text }
+    }
+}
+
+function Get-FileState {
+    <#
+    .SYNOPSIS
+        Says whether a file is Found, Missing, or Unknown when Windows won't let this account look.
+
+    .PARAMETER Path
+        Full path of the file.
+
+    .EXAMPLE
+        Get-FileState -Path 'C:\Windows\explorer.exe'
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$Path)
+
+    # A drive that isn't there now may be a USB or network drive, so its files can't be judged.
+    if (-not [System.IO.Directory]::Exists([System.IO.Path]::GetPathRoot($Path))) { return 'Unknown' }
+    # Test-Path and File.Exists can't tell "not there" from "access denied". This call can.
+    try {
+        $attributes = [System.IO.File]::GetAttributes($Path)
+    } catch [System.IO.FileNotFoundException], [System.IO.DirectoryNotFoundException] {
+        return 'Missing'
+    } catch {
+        return 'Unknown'
+    }
+    if ($attributes -band [System.IO.FileAttributes]::Directory) { return 'Missing' }
+    'Found'
+}
+
+function Get-CommandPathCandidate {
+    <#
+    .SYNOPSIS
+        Lists the files that a startup or service command could mean, or nothing when it gives no full path.
+
+    .PARAMETER Command
+        Command line, such as "C:\Program Files\Sample\Sample.exe" /background.
+
+    .EXAMPLE
+        Get-CommandPathCandidate -Command '"C:\Program Files\Sample\Sample.exe" /background'
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Command)
+
+    $line = [Environment]::ExpandEnvironmentVariables($Command).Trim()
+    $quoted = $line -match '^"([^"]+)"'
+    if ($quoted) { $line = $Matches[1] }
+
+    # Services can use these short forms for the Windows folder.
+    $line = $line -replace '^\\\?\?\\', ''
+    $line = $line -replace '^\\?SystemRoot\\', "$env:SystemRoot\"
+    $line = $line -replace '^(System32|SysWOW64)\\', "$env:SystemRoot\`$1\"
+
+    # Without a drive letter, Windows searches several folders. Network paths can hang. Judge neither.
+    if ($line -notmatch '^[A-Za-z]:\\') { return }
+
+    $paths = @($line)
+    if (-not $quoted) {
+        # An unquoted path can hold spaces, so Windows tries it up to each space in turn.
+        $words = $line -split ' '
+        $paths = @(for ($last = 0; $last -lt $words.Count; $last++) { $words[0..$last] -join ' ' })
+    }
+    foreach ($path in $paths) {
+        # A quote, slash or second colon means the words so far include the program's options.
+        if ($path.Substring(2) -match '["<>|:*?/]') { break }
+        $path
+        # Windows adds .exe when the command leaves it out.
+        if ($path -notmatch '\.[A-Za-z0-9]{2,4}$') { "$path.exe" }
+    }
+}
+
+function Get-CommandState {
+    <#
+    .SYNOPSIS
+        Says whether the program behind a command is Found, Missing or Unknown.
+
+    .PARAMETER Command
+        Command line from a startup entry or a service.
+
+    .EXAMPLE
+        Get-CommandState -Command 'C:\Windows\System32\svchost.exe -k netsvcs'
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Command)
+
+    $states = @(Get-CommandPathCandidate -Command $Command | ForEach-Object { Get-FileState -Path $_ })
+    if ($states -contains 'Found') { return 'Found' }
+    if ($states.Count -eq 0 -or $states -contains 'Unknown') { return 'Unknown' }
+    'Missing'
 }
 
 #endregion
@@ -540,6 +662,31 @@ function Get-AbruptShutdownCheck {
     ConvertTo-HealthResult @result
 }
 
+function Get-CrashModuleText {
+    <#
+    .SYNOPSIS
+        Says which file an app crashed in most often, or returns empty text when no crash names one.
+
+    .PARAMETER CrashEvent
+        Crash and freeze events for one app.
+
+    .EXAMPLE
+        Get-CrashModuleText -CrashEvent $events
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][object[]]$CrashEvent)
+
+    # Only a crash (event 1000) names the file. Its data holds that file in item 3 and the error code in item 6.
+    $crashes = @($CrashEvent | Where-Object { $_.Id -eq 1000 -and @($_.Properties).Count -gt 6 })
+    if ($crashes.Count -eq 0) { return '' }
+    $crashesByFile = $crashes | Group-Object -Property {
+        '{0} (error 0x{1})' -f $_.Properties[3].Value, ([string]$_.Properties[6].Value -replace '^0x', '')
+    }
+    $most = $crashesByFile | Sort-Object -Property Count -Descending | Select-Object -First 1
+    ", $($most.Count) of them in $($most.Name)"
+}
+
 function Get-AppCrashCheck {
     <#
     .SYNOPSIS
@@ -570,7 +717,12 @@ function Get-AppCrashCheck {
         $fix = "Update, repair or reinstall: $($repeatCrashers.Name -join ', ')."
     }
     $details = @(Get-EventLogCoverage -LogName 'Application' -Days $days)
-    foreach ($app in ($crashesByApp | Select-Object -First 5)) { $details += "$($app.Name): $($app.Count)" }
+    foreach ($app in ($crashesByApp | Select-Object -First 5)) {
+        $details += "$($app.Name): $($app.Count)$(Get-CrashModuleText -CrashEvent $app.Group)"
+    }
+    if ($crashEvents.Count -gt 0) {
+        $details += 'The file named is where the crash showed up. Windows files such as ntdll.dll are rarely the cause.'
+    }
     $result = @{
         Name = 'App crashes and freezes'
         Status = $status
@@ -578,6 +730,336 @@ function Get-AppCrashCheck {
         Details = $details
         Value = "$($crashEvents.Count) in the last $days days"
         Threshold = "Under $perAppLimit for any one app"
+    }
+    ConvertTo-HealthResult @result
+}
+
+function Get-FailureGroup {
+    <#
+    .SYNOPSIS
+        Groups failures by name, most frequent first, with a line that sums up each group.
+
+    .PARAMETER Failure
+        Objects with Name, Cause and Time.
+
+    .EXAMPLE
+        Get-FailureGroup -Failure $failures
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Failure)
+
+    foreach ($group in ($Failure | Group-Object -Property Name | Sort-Object -Property Count -Descending)) {
+        $newest = $group.Group | Sort-Object -Property Time -Descending | Select-Object -First 1
+        [PSCustomObject]@{
+            Name = $group.Name
+            Count = $group.Count
+            Line = '{0}: {1}, last {2:yyyy-MM-dd HH:mm}. {3}' -f $group.Name, $group.Count, $newest.Time, $newest.Cause
+        }
+    }
+}
+
+function Get-AppLaunchFailure {
+    <#
+    .SYNOPSIS
+        Lists apps that Windows recorded as failing to open, each with its cause and time.
+
+    .PARAMETER Days
+        How many days back to look.
+
+    .EXAMPLE
+        Get-AppLaunchFailure -Days 30
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][int]$Days)
+
+    $componentEvents = @(Get-RecentEvent -LogName 'Application' -Id 33, 35, 59, 80 -Days $Days |
+            Where-Object { $_.ProviderName -eq 'SideBySide' })
+    foreach ($record in $componentEvents) {
+        $program = Get-EventProgramPath -EventRecord $record
+        # The same event for a .dll is common and doesn't stop the app that uses it.
+        if ($program -notlike '*.exe') { continue }
+        $cause = "A shared component is missing or conflicts (event $($record.Id))"
+        [PSCustomObject]@{ Name = ($program -split '\\')[-1]; Cause = $cause; Time = $record.TimeCreated }
+    }
+
+    # Every error window is logged as event 26. Keep missing .dll files, and the codes for a program that
+    # could not start: 0xc000007b, 0xc0000135 and 0xc0000142. Both read the same in every language.
+    $windowEvents = @(Get-RecentEvent -LogName 'System' -Id 26 -Days $Days |
+            Where-Object { $_.ProviderName -eq 'Application Popup' })
+    foreach ($record in $windowEvents) {
+        $message = [string](Get-EventDataValue -EventRecord $record -Name 'Message')
+        if ($message -notmatch '\.dll\b|0xc000007b|0xc0000135|0xc0000142') { continue }
+        $caption = [string](Get-EventDataValue -EventRecord $record -Name 'Caption')
+        [PSCustomObject]@{ Name = ($caption -split ' - ')[0]; Cause = $message.Trim(); Time = $record.TimeCreated }
+    }
+
+    $storeEvents = @(Get-RecentEvent -LogName 'Application' -Id 5973 -Days $Days |
+            Where-Object { $_.ProviderName -eq 'Microsoft-Windows-Immersive-Shell' })
+    foreach ($record in $storeEvents) {
+        $app = Get-EventProgramPath -EventRecord $record
+        if (-not $app) { $app = 'Store app, not named' }
+        $cause = 'The Store app did not start (event 5973)'
+        [PSCustomObject]@{ Name = $app; Cause = $cause; Time = $record.TimeCreated }
+    }
+}
+
+function Get-AppLaunchCheck {
+    <#
+    .SYNOPSIS
+        Finds apps that failed to open: missing components, missing files, and Store apps that didn't start.
+
+    .PARAMETER Settings
+        Settings from config\HealthSettings.psd1.
+
+    .EXAMPLE
+        Get-AppLaunchCheck -Settings $settings
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][hashtable]$Settings)
+
+    $days = $Settings.HistoryDays
+    $perAppLimit = $Settings.AppLaunchFailures.WarningCountPerApp
+    $failures = @(Get-AppLaunchFailure -Days $days)
+    $apps = @(Get-FailureGroup -Failure $failures)
+    $repeatApps = @($apps | Where-Object { $_.Count -ge $perAppLimit })
+
+    $status = 'Healthy'
+    $fix = ''
+    if ($repeatApps.Count -gt 0) {
+        $status = 'Warning'
+        $fix = "If these don't open, repair or reinstall them: $($repeatApps.Name -join ', ')."
+    }
+    $details = @($apps | Select-Object -First 10 | ForEach-Object { $_.Line })
+    $details += 'Windows doesn''t record every failed launch, so an app that closes quietly can be missed.'
+    $details += @(Get-EventLogCoverage -LogName 'Application' -Days $days)
+    $details += @(Get-EventLogCoverage -LogName 'System' -Days $days)
+    $result = @{
+        Name = 'Apps that won''t open'
+        Status = $status
+        Threshold = "Under $perAppLimit for any one app"
+        Fix = $fix
+        Details = $details
+        Value = "$($failures.Count) failed launches in the last $days days"
+    }
+    ConvertTo-HealthResult @result
+}
+
+function Get-BlockedAppCheck {
+    <#
+    .SYNOPSIS
+        Finds apps and scripts that a Windows security rule stopped from running.
+
+    .PARAMETER Settings
+        Settings from config\HealthSettings.psd1.
+
+    .EXAMPLE
+        Get-BlockedAppCheck -Settings $settings
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][hashtable]$Settings)
+
+    $days = $Settings.HistoryDays
+    # Only the events for a real block. The audit events (8003, 8006, 8021 and 3076) let the app run.
+    $blockEvents = [ordered]@{
+        'Microsoft-Windows-AppLocker/EXE and DLL' = 8004
+        'Microsoft-Windows-AppLocker/MSI and Script' = 8007
+        'Microsoft-Windows-AppLocker/Packaged app-Execution' = 8022
+        'Microsoft-Windows-CodeIntegrity/Operational' = 3077
+    }
+    $blocks = @()
+    $missingLogs = @()
+    foreach ($logName in $blockEvents.Keys) {
+        try {
+            $records = @(Get-RecentEvent -LogName $logName -Id $blockEvents[$logName] -Days $days)
+        } catch {
+            # Not every PC has every one of these logs. Any other error means the check can't answer.
+            if ($_.FullyQualifiedErrorId -notlike 'NoMatchingLogsFound*') { throw }
+            $missingLogs += $logName
+            continue
+        }
+        foreach ($record in $records) {
+            $file = [string](Get-EventProgramPath -EventRecord $record)
+            # PowerShell writes this file to test for a script rule. A block here is the rule working as planned.
+            if ($file -like '*__PSScriptPolicyTest_*') { continue }
+            $name = 'App not named in the event'
+            if ($file) { $name = ($file -split '\\')[-1] }
+            $cause = "Blocked by a security rule (event $($record.Id))"
+            $blocks += [PSCustomObject]@{ Name = $name; Cause = $cause; Time = $record.TimeCreated }
+        }
+    }
+
+    $common = @{ Name = 'Blocked apps'; Threshold = 'None' }
+    if ($missingLogs.Count -eq $blockEvents.Count) {
+        $value = 'This PC has none of the logs that record blocked apps.'
+        return ConvertTo-HealthResult @common -Status 'CouldNotCheck' -Reason 'NotReported' -Value $value
+    }
+
+    $details = @(Get-FailureGroup -Failure $blocks | Select-Object -First 10 | ForEach-Object { $_.Line })
+    foreach ($logName in $missingLogs) { $details += "This PC has no log named $logName" }
+    $result = @{ Status = 'Healthy'; Value = "$($blocks.Count) in the last $days days"; Details = $details }
+    if ($blocks.Count -gt 0) {
+        $result.Status = 'Warning'
+        $result.Fix = 'If you need one of these apps, ask whoever manages this PC. Leave blocks you don''t recognize.'
+    }
+    ConvertTo-HealthResult @common @result
+}
+
+function Get-ServiceFailureCheck {
+    <#
+    .SYNOPSIS
+        Finds services that failed to start or stopped unexpectedly.
+
+    .PARAMETER Settings
+        Settings from config\HealthSettings.psd1.
+
+    .EXAMPLE
+        Get-ServiceFailureCheck -Settings $settings
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][hashtable]$Settings)
+
+    $days = $Settings.HistoryDays
+    $perServiceLimit = $Settings.ServiceFailures.WarningCountPerService
+    # Left out on purpose: 7009, a startup time-out, because Windows logs event 7000 for the same failure.
+    $meanings = @{
+        7000 = 'Failed to start'
+        7001 = 'Failed to start because a service it needs failed'
+        7022 = 'Hung while starting'
+        7023 = 'Stopped with an error'
+        7024 = 'Stopped with an error'
+        7031 = 'Stopped unexpectedly'
+        7034 = 'Stopped unexpectedly'
+        7038 = 'Could not sign in to its account'
+        7041 = 'Its account may not run as a service'
+    }
+    $serviceEvents = @(Get-RecentEvent -LogName 'System' -Id @($meanings.Keys) -Days $days |
+            Where-Object { $_.ProviderName -eq 'Service Control Manager' })
+    # The first data item of all these events is the service's name.
+    $failures = @(foreach ($record in $serviceEvents) {
+            [PSCustomObject]@{
+                Name = [string]$record.Properties[0].Value
+                Cause = "$($meanings[[int]$record.Id]) (event $($record.Id))"
+                Time = $record.TimeCreated
+            }
+        })
+    $services = @(Get-FailureGroup -Failure $failures)
+    $repeatServices = @($services | Where-Object { $_.Count -ge $perServiceLimit })
+
+    $status = 'Healthy'
+    $fix = ''
+    if ($repeatServices.Count -gt 0) {
+        $status = 'Warning'
+        $fix = "Update or reinstall the program behind: $($repeatServices.Name -join ', ')."
+    }
+    $details = @($services | Select-Object -First 10 | ForEach-Object { $_.Line })
+    $details += @(Get-EventLogCoverage -LogName 'System' -Days $days)
+    $result = @{
+        Name = 'Service failures'
+        Status = $status
+        Threshold = "Under $perServiceLimit for any one service"
+        Fix = $fix
+        Details = $details
+        Value = "$($failures.Count) in the last $days days"
+    }
+    ConvertTo-HealthResult @result
+}
+
+function Get-TaskOutcome {
+    <#
+    .SYNOPSIS
+        Says whether a scheduled task's last result code means Ok, Failed or Unclear.
+
+    .PARAMETER ResultCode
+        LastTaskResult from Get-ScheduledTaskInfo.
+
+    .EXAMPLE
+        Get-TaskOutcome -ResultCode 2147942402
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][long]$ResultCode)
+
+    # The same code can arrive as a negative number. Turn it back into the one Task Scheduler shows.
+    if ($ResultCode -lt 0) { $ResultCode += 4294967296 }
+    # Task Scheduler's own status codes, such as 0x41301 (running now) and 0x41303 (not run yet).
+    if ($ResultCode -eq 0 -or ($ResultCode -ge 0x41300 -and $ResultCode -le 0x413FF)) { return 'Ok' }
+    # The task was held back or closed, which is not a fault.
+    $heldBack = @(
+        '8004131F' # Already running
+        '80041320' # The user was not signed in
+        '80041324' # A condition was not met, such as being on battery
+        '80041326' # Turned off
+        '800710E0' # Request refused, usually because a condition was not met
+        'C000013A' # Closed by the user or by sign-out
+        '40010004' # Closed by sign-out or shutdown
+    )
+    if (('{0:X8}' -f $ResultCode) -in $heldBack) { return 'Ok' }
+    # Windows' own error codes start at 0x80000000. Below that, each program decides what its number means.
+    if ($ResultCode -ge 2147483648) { return 'Failed' }
+    'Unclear'
+}
+
+function Get-ScheduledTaskCheck {
+    <#
+    .SYNOPSIS
+        Finds scheduled tasks from installed programs whose last run failed.
+
+    .PARAMETER Settings
+        Settings from config\HealthSettings.psd1.
+
+    .EXAMPLE
+        Get-ScheduledTaskCheck -Settings $settings
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][hashtable]$Settings)
+
+    $days = $Settings.HistoryDays
+    $since = (Get-Date).AddDays(-$days)
+    $enabledTasks = @(Get-ScheduledTask -ErrorAction Stop | Where-Object { [string]$_.State -ne 'Disabled' })
+    if ($enabledTasks.Count -eq 0) { throw 'Windows returned no scheduled tasks.' }
+    # Windows' own tasks often end with codes that look like errors but aren't, so they would only add noise.
+    $programTasks = @($enabledTasks | Where-Object { $_.TaskPath -notlike '\Microsoft\*' })
+
+    $failed = @()
+    $unclear = @()
+    $unreadCount = 0
+    foreach ($task in $programTasks) {
+        try {
+            $run = Get-ScheduledTaskInfo -InputObject $task -ErrorAction Stop
+        } catch {
+            $unreadCount++
+            continue
+        }
+        if ($null -eq $run.LastRunTime -or $run.LastRunTime -lt $since) { continue }
+        $code = [long]$run.LastTaskResult
+        $line = "$($task.TaskPath)$($task.TaskName): "
+        $line += 'result 0x{0:X}, {1:yyyy-MM-dd HH:mm}' -f $code, $run.LastRunTime
+        switch (Get-TaskOutcome -ResultCode $code) {
+            'Failed' { $failed += $line }
+            'Unclear' { $unclear += "$line (this program's own code, may not be an error, not counted)" }
+        }
+    }
+    if ($unreadCount -gt 0 -and $unreadCount -eq $programTasks.Count) {
+        throw 'Windows gave no results for any scheduled task.'
+    }
+
+    $details = $failed + @($unclear | Select-Object -First 10)
+    $details += "$($programTasks.Count) tasks looked at. Without admin rights, Windows can leave some out."
+    $details += "$($enabledTasks.Count - $programTasks.Count) of Windows' own tasks skipped"
+    if ($unreadCount -gt 0) { $details += "$unreadCount could not be read" }
+    $status = 'Healthy'
+    $fix = ''
+    if ($failed.Count -gt 0) {
+        $status = 'Warning'
+        $fix = 'Open Task Scheduler and check these tasks. Code 0x80070002 means the program to run is missing.'
+    }
+    $result = @{
+        Name = 'Scheduled tasks'
+        Status = $status
+        Threshold = "No failed last run in the last $days days"
+        Fix = $fix
+        Details = $details
+        Value = "$($failed.Count) failed on their last run"
     }
     ConvertTo-HealthResult @result
 }
@@ -856,6 +1338,401 @@ function Get-PendingRestartCheck {
         Value = 'None waiting'
         Threshold = 'No restart waiting'
         Details = $details
+    }
+    ConvertTo-HealthResult @result
+}
+
+#endregion
+
+#region Registry
+
+function Get-RegistryDamageCheck {
+    <#
+    .SYNOPSIS
+        Counts registry files that Windows found damaged and had to recover.
+
+    .PARAMETER Settings
+        Settings from config\HealthSettings.psd1.
+
+    .EXAMPLE
+        Get-RegistryDamageCheck -Settings $settings
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][hashtable]$Settings)
+
+    $days = $Settings.HistoryDays
+    $limits = $Settings.RegistryRecoveries
+    $recoveries = @(Get-RecentEvent -LogName 'System' -Id 5 -Days $days |
+            Where-Object { $_.ProviderName -eq 'Microsoft-Windows-Kernel-General' })
+
+    # The files Windows and user accounts depend on. Backups and Store apps keep small registry files of their own.
+    $mainFile = '\\config\\(SYSTEM|SOFTWARE|SAM|SECURITY|DEFAULT|COMPONENTS|DRIVERS)$|\\(ntuser|usrclass)\.dat$'
+    $mainRecoveries = @()
+    $details = @(Get-EventLogCoverage -LogName 'System' -Days $days)
+    foreach ($recovery in $recoveries) {
+        $file = [string]($recovery.Properties | Where-Object { [string]$_.Value -match '\\' } |
+                Select-Object -First 1 -ExpandProperty Value)
+        $line = '{0:yyyy-MM-dd HH:mm}: {1}' -f $recovery.TimeCreated, $file
+        # Count an event that names no file, so that damage is never hidden.
+        if (-not $file -or $file.TrimEnd([char]0, ' ') -match $mainFile) {
+            $mainRecoveries += $recovery
+            if (-not $file) { $line += 'file not named' }
+        } else {
+            $line += ' (belongs to a backup or an app, not counted)'
+        }
+        if ($details.Count -le 10) { $details += $line }
+    }
+
+    $rating = @{ Value = $mainRecoveries.Count; Warning = $limits.WarningCount; Problem = $limits.ProblemCount }
+    $status = Get-HighValueStatus @rating
+    $fix = ''
+    if ($status -ne 'Healthy') {
+        $fix = 'Back up your files, then check the drive results in this report. Damage often follows a power cut ' +
+        'or a failing drive. Don''t use a registry cleaner.'
+    }
+    $result = @{
+        Name = 'Registry damage'
+        Status = $status
+        Threshold = 'None'
+        Fix = $fix
+        Details = $details
+        Value = "$($mainRecoveries.Count) recovered in the last $days days"
+    }
+    ConvertTo-HealthResult @result
+}
+
+function Get-UserProfileFault {
+    <#
+    .SYNOPSIS
+        Lists user profiles that are temporary, damaged or set aside as a backup right now.
+
+    .EXAMPLE
+        Get-UserProfileFault
+    #>
+    [CmdletBinding()]
+    param()
+
+    foreach ($userProfile in @(Get-CimInstance -ClassName Win32_UserProfile -ErrorAction Stop)) {
+        # Status adds up flags: 1 is temporary, 8 is corrupted.
+        if ($userProfile.Status -band 1) {
+            [PSCustomObject]@{ Serious = $true; Text = "Temporary profile: $($userProfile.LocalPath)" }
+        }
+        if ($userProfile.Status -band 8) {
+            [PSCustomObject]@{ Serious = $true; Text = "Damaged profile: $($userProfile.LocalPath)" }
+        }
+    }
+
+    # Windows renames a profile's key to end in .bak when it can't load the profile.
+    $profileList = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList'
+    foreach ($key in @(Get-ChildItem -Path $profileList | Where-Object { $_.PSChildName -like '*.bak' })) {
+        $text = "Leftover backup entry: $($key.PSChildName) for $($key.GetValue('ProfileImagePath'))"
+        [PSCustomObject]@{ Serious = $false; Text = $text }
+    }
+}
+
+function Get-UserProfileCheck {
+    <#
+    .SYNOPSIS
+        Looks for user profiles that failed to load, are temporary or left a backup entry behind.
+
+    .PARAMETER Settings
+        Settings from config\HealthSettings.psd1.
+
+    .EXAMPLE
+        Get-UserProfileCheck -Settings $settings
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][hashtable]$Settings)
+
+    $days = $Settings.HistoryDays
+    # Left out on purpose: 1530 and 1533, a profile still in use at sign-out. Microsoft says to ignore 1530.
+    $meanings = @{
+        1500 = 'Sign-in failed because the profile could not load'
+        1502 = 'Profile could not load'
+        1508 = 'Profile''s registry file could not load'
+        1511 = 'Signed in with a temporary profile'
+        1515 = 'Profile set aside as a backup'
+        1542 = 'Profile''s app settings file could not load'
+    }
+    $faults = @(Get-UserProfileFault)
+    $profileEvents = @(Get-RecentEvent -LogName 'Application' -Id @($meanings.Keys) -Days $days |
+            Where-Object { $_.ProviderName -eq 'Microsoft-Windows-User Profiles Service' })
+
+    $details = @($faults | ForEach-Object { $_.Text })
+    $details += @(Get-EventLogCoverage -LogName 'Application' -Days $days)
+    foreach ($group in ($profileEvents | Group-Object -Property Id)) {
+        $newest = ($group.Group | Sort-Object -Property TimeCreated -Descending | Select-Object -First 1).TimeCreated
+        $line = '{0} (event {1}): {2}, last {3:yyyy-MM-dd HH:mm}'
+        $details += $line -f $meanings[[int]$group.Name], $group.Name, $group.Count, $newest
+    }
+
+    $status = 'Healthy'
+    $fix = ''
+    if ($faults.Count + $profileEvents.Count -gt 0) {
+        $status = 'Warning'
+        $fix = 'If sign-in works and your files are there, no rush. Otherwise restart and sign in again, then see ' +
+        'Microsoft''s "We can''t sign in to your account" page. Back up C:\Users before any repair.'
+    }
+    if (@($faults | Where-Object { $_.Serious }).Count -gt 0) { $status = 'Problem' }
+    $result = @{
+        Name = 'User profiles'
+        Status = $status
+        Threshold = 'No faults'
+        Fix = $fix
+        Details = $details
+        Value = "$($faults.Count) faulty now, $($profileEvents.Count) load errors in the last $days days"
+    }
+    ConvertTo-HealthResult @result
+}
+
+function Get-ShortcutTarget {
+    <#
+    .SYNOPSIS
+        Reads which file a shortcut opens. Returns nothing for shortcuts that don't point to a file.
+
+    .PARAMETER Path
+        Shortcut file ending in .lnk.
+
+    .EXAMPLE
+        Get-ShortcutTarget -Path 'C:\Sample\Sample.lnk'
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$Path)
+
+    # Despite its name, CreateShortcut opens an existing shortcut. Nothing is written without calling Save.
+    (New-Object -ComObject WScript.Shell).CreateShortcut($Path).TargetPath
+}
+
+function Get-StartupEntry {
+    <#
+    .SYNOPSIS
+        Lists startup entries for this device and the current user, with whether each is turned off.
+
+    .EXAMPLE
+        Get-StartupEntry
+    #>
+    [CmdletBinding()]
+    param()
+
+    $approved = 'Microsoft\Windows\CurrentVersion\Explorer\StartupApproved'
+    $entries = @()
+
+    # Each Run key, then the key where Windows notes the entries turned off in Startup apps.
+    $runKeys = [ordered]@{
+        'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run' = "HKLM:\SOFTWARE\$approved\Run"
+        'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run' = "HKLM:\SOFTWARE\$approved\Run32"
+        'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run' = "HKCU:\SOFTWARE\$approved\Run"
+    }
+    foreach ($runKey in ($runKeys.Keys | Where-Object { Test-Path -Path $_ })) {
+        $added = 'PSPath', 'PSParentPath', 'PSChildName', 'PSDrive', 'PSProvider'
+        $keyValues = Get-ItemProperty -Path $runKey
+        # Windows returns nothing for a key that holds no values.
+        if ($null -eq $keyValues) { continue }
+        $values = $keyValues.PSObject.Properties | Where-Object { $_.Name -notin $added }
+        foreach ($value in $values) {
+            $entries += [PSCustomObject]@{
+                Name = $value.Name; Command = [string]$value.Value; ApprovedKey = $runKeys[$runKey]
+            }
+        }
+    }
+
+    $startMenu = 'Microsoft\Windows\Start Menu\Programs\Startup'
+    $folders = [ordered]@{
+        "$env:ProgramData\$startMenu" = "HKLM:\SOFTWARE\$approved\StartupFolder"
+        "$env:APPDATA\$startMenu" = "HKCU:\SOFTWARE\$approved\StartupFolder"
+    }
+    foreach ($folder in ($folders.Keys | Where-Object { Test-Path -Path $_ })) {
+        foreach ($shortcut in @(Get-ChildItem -Path $folder | Where-Object { $_.Name -like '*.lnk' })) {
+            $target = [string](Get-ShortcutTarget -Path $shortcut.FullName)
+            # Quoted, because a shortcut's target is one whole path.
+            if ($target) { $target = "`"$target`"" }
+            $entries += [PSCustomObject]@{
+                Name = $shortcut.Name; Command = $target; ApprovedKey = $folders[$folder]
+            }
+        }
+    }
+
+    foreach ($entry in $entries) {
+        $mark = @(Get-RegistryValue -Path $entry.ApprovedKey -Name $entry.Name)
+        # Not documented by Microsoft: the first byte is even when the entry is on and odd when it is off.
+        $isOff = $mark.Count -gt 0 -and ($mark[0] -band 1) -eq 1
+        [PSCustomObject]@{ Name = $entry.Name; Command = $entry.Command; IsOff = $isOff }
+    }
+}
+
+function Get-BrokenStartupCheck {
+    <#
+    .SYNOPSIS
+        Finds startup entries that point to a program that no longer exists.
+
+    .EXAMPLE
+        Get-BrokenStartupCheck
+    #>
+    [CmdletBinding()]
+    param()
+
+    $entries = @(Get-StartupEntry)
+    $active = @($entries | Where-Object { -not $_.IsOff })
+    $broken = @()
+    $unknownCount = 0
+    foreach ($entry in $active) {
+        $state = Get-CommandState -Command $entry.Command
+        if ($state -eq 'Missing') { $broken += "$($entry.Name): $($entry.Command)" }
+        if ($state -eq 'Unknown') { $unknownCount++ }
+    }
+
+    $details = $broken
+    $details += "$($active.Count) entries looked at, $($entries.Count - $active.Count) turned off and skipped"
+    if ($unknownCount -gt 0) { $details += "$unknownCount could not be judged: no full path, or access denied" }
+    $status = 'Healthy'
+    $fix = ''
+    if ($broken.Count -gt 0) {
+        $status = 'Warning'
+        $fix = 'Turn these off in Settings > Apps > Startup, or reinstall the program if you still use it.'
+    }
+    $result = @{
+        Name = 'Broken startup entries'
+        Status = $status
+        Threshold = 'None'
+        Fix = $fix
+        Details = $details
+        Value = "$($broken.Count) point to a missing file"
+    }
+    ConvertTo-HealthResult @result
+}
+
+function Get-BrokenServiceCheck {
+    <#
+    .SYNOPSIS
+        Finds services whose program no longer exists.
+
+    .EXAMPLE
+        Get-BrokenServiceCheck
+    #>
+    [CmdletBinding()]
+    param()
+
+    $services = @(Get-CimInstance -ClassName Win32_Service -ErrorAction Stop |
+            Where-Object { $_.StartMode -ne 'Disabled' })
+    if ($services.Count -eq 0) { throw 'Windows returned no services.' }
+
+    $broken = @()
+    $brokenManual = @()
+    $unknownCount = 0
+    foreach ($service in $services) {
+        $command = [string]$service.PathName
+        $state = Get-CommandState -Command $command
+        if ($state -eq 'Unknown') { $unknownCount++ }
+        if ($state -ne 'Missing') { continue }
+        # A leftover service that only starts on request does no harm until something asks for it.
+        if ($service.StartMode -eq 'Auto') {
+            $broken += "$($service.DisplayName): $command"
+        } else {
+            $brokenManual += "$($service.DisplayName): $command (starts only on request, not counted)"
+        }
+    }
+
+    $details = $broken + $brokenManual
+    $details += "$($services.Count) services looked at"
+    if ($unknownCount -gt 0) { $details += "$unknownCount could not be judged: no full path, or access denied" }
+    $status = 'Healthy'
+    $fix = ''
+    if ($broken.Count -gt 0) {
+        $status = 'Warning'
+        $fix = 'Reinstall the program, or install and then uninstall it to clear the leftover service.'
+    }
+    $result = @{
+        Name = 'Broken services'
+        Status = $status
+        Threshold = 'None that start with Windows'
+        Fix = $fix
+        Details = $details
+        Value = "$($broken.Count) point to a missing file"
+    }
+    ConvertTo-HealthResult @result
+}
+
+function Get-FileSizeMB {
+    <#
+    .SYNOPSIS
+        Returns a file's size in MB, or nothing when the file doesn't exist.
+
+    .PARAMETER Path
+        Full path of the file.
+
+    .EXAMPLE
+        Get-FileSizeMB -Path 'C:\Windows\System32\config\SOFTWARE'
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Path)
+
+    # Works on registry files that are in use, because it reads only the size.
+    try {
+        # PowerShell hides errors from .Length and would report 0. The method form reports them.
+        [math]::Round(([System.IO.FileInfo]$Path).get_Length() / 1MB, 1)
+    } catch [System.IO.FileNotFoundException], [System.IO.DirectoryNotFoundException] {
+        return
+    }
+}
+
+function Get-RegistrySizeCheck {
+    <#
+    .SYNOPSIS
+        Finds registry files that have grown unusually large. Needs admin rights.
+
+    .PARAMETER Settings
+        Settings from config\HealthSettings.psd1.
+
+    .EXAMPLE
+        Get-RegistrySizeCheck -Settings $settings
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][hashtable]$Settings)
+
+    $limits = $Settings.RegistrySizeMB
+    $paths = @('SYSTEM', 'SOFTWARE', 'SAM', 'SECURITY', 'DEFAULT', 'COMPONENTS' |
+            ForEach-Object { "$env:SystemRoot\System32\config\$_" })
+    $profiles = @(Get-CimInstance -ClassName Win32_UserProfile -ErrorAction Stop |
+            Where-Object { -not $_.Special -and $_.LocalPath })
+    foreach ($userProfile in $profiles) {
+        $paths += "$($userProfile.LocalPath)\ntuser.dat"
+        $paths += "$($userProfile.LocalPath)\AppData\Local\Microsoft\Windows\UsrClass.dat"
+    }
+
+    $files = @(foreach ($path in $paths) {
+            $sizeMB = Get-FileSizeMB -Path $path
+            if ($null -eq $sizeMB) { continue }
+            $rating = @{ Value = $sizeMB; Warning = $limits.Warning; Problem = $limits.Problem }
+            # Windows allows the SYSTEM file less room than the others, and needs it to start.
+            if ($path -like '*\config\SYSTEM') {
+                $rating.Warning = $limits.SystemWarning
+                $rating.Problem = $limits.SystemProblem
+            }
+            [PSCustomObject]@{ Path = $path; SizeMB = $sizeMB; Status = Get-HighValueStatus @rating }
+        })
+    if ($files.Count -eq 0) { throw 'No registry files were found.' }
+
+    $tooLarge = @($files | Where-Object { $_.Status -ne 'Healthy' })
+    $largest = @($files | Sort-Object -Property SizeMB -Descending | Select-Object -First 5)
+    $status = 'Healthy'
+    $value = "Largest is $($largest[0].SizeMB) MB"
+    $fix = ''
+    if ($tooLarge.Count -gt 0) {
+        $status = 'Warning'
+        if (@($tooLarge.Status) -contains 'Problem') { $status = 'Problem' }
+        $value = "$($tooLarge.Count) unusually large"
+        $fix = 'A program is probably writing too much to the registry. Look at what was installed before it grew. ' +
+        'Don''t use a registry cleaner.'
+    }
+    $result = @{
+        Name = 'Registry size'
+        Status = $status
+        Value = $value
+        Threshold = "Under $($limits.Warning) MB a file, and $($limits.SystemWarning) MB for SYSTEM"
+        Fix = $fix
+        Details = @(@($tooLarge) + @($largest) | Select-Object -Property Path, SizeMB -Unique |
+                ForEach-Object { "$($_.Path): $($_.SizeMB) MB" })
     }
     ConvertTo-HealthResult @result
 }
@@ -1257,12 +2134,21 @@ function Get-HealthCheckDefinition {
         , @('BlueScreens', 'Stability', 'Blue screens', 'Get-BlueScreenCheck', $false)
         , @('AbruptShutdowns', 'Stability', 'Abrupt shutdowns', 'Get-AbruptShutdownCheck', $false)
         , @('AppCrashes', 'Stability', 'App crashes and freezes', 'Get-AppCrashCheck', $false)
+        , @('AppLaunch', 'Stability', 'Apps that won''t open', 'Get-AppLaunchCheck', $false)
+        , @('BlockedApps', 'Stability', 'Blocked apps', 'Get-BlockedAppCheck', $false)
+        , @('ServiceFailures', 'Stability', 'Service failures', 'Get-ServiceFailureCheck', $false)
+        , @('ScheduledTasks', 'Stability', 'Scheduled tasks', 'Get-ScheduledTaskCheck', $false)
         , @('Reliability', 'Stability', 'Reliability score', 'Get-ReliabilityCheck', $false)
         , @('Uptime', 'Stability', 'Time since last restart', 'Get-UptimeCheck', $false)
         , @('WindowsVersion', 'Updates', 'Windows version support', 'Get-WindowsVersionCheck', $false)
         , @('SecurityUpdate', 'Updates', 'Last security update', 'Get-SecurityUpdateCheck', $false)
         , @('FailedUpdates', 'Updates', 'Failed updates', 'Get-FailedUpdateCheck', $false)
         , @('PendingRestart', 'Updates', 'Pending restart', 'Get-PendingRestartCheck', $false)
+        , @('RegistryDamage', 'Registry', 'Registry damage', 'Get-RegistryDamageCheck', $false)
+        , @('UserProfiles', 'Registry', 'User profiles', 'Get-UserProfileCheck', $false)
+        , @('BrokenStartup', 'Registry', 'Broken startup entries', 'Get-BrokenStartupCheck', $false)
+        , @('BrokenServices', 'Registry', 'Broken services', 'Get-BrokenServiceCheck', $false)
+        , @('RegistrySize', 'Registry', 'Registry size', 'Get-RegistrySizeCheck', $true)
         , @('Antivirus', 'Security', 'Antivirus', 'Get-AntivirusCheck', $false)
         , @('Firewall', 'Security', 'Windows Firewall', 'Get-FirewallCheck', $false)
         , @('DriveEncryption', 'Security', 'Windows drive encryption', 'Get-DriveEncryptionCheck', $true)

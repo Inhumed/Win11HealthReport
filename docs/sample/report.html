@@ -45,9 +45,9 @@ dd { margin: 0; overflow-wrap: anywhere; }
 @media print { body { background: #fff; } .check { break-inside: avoid; } }</style>
 </head>
 <body><main>
-<h1>2 to fix, 10 to look at, 1 not checked.</h1>
-<p class="muted">Health report for SAMPLE-LAPTOP, made 2026-12-28 01:31:57. History covers up to 30 days. It includes network addresses and a serial number, so take care who you share it with.</p>
-<ul class="counts"><li><span class="badge problem">Problem</span> 2</li><li><span class="badge warning">Warning</span> 10</li><li><span class="badge couldnotcheck">Couldn&#39;t check</span> 1</li><li><span class="badge healthy">Healthy</span> 13</li></ul>
+<h1>2 to fix, 18 to look at, 1 not checked.</h1>
+<p class="muted">Health report for SAMPLE-LAPTOP, made 2026-12-28 02:57:14. History covers up to 30 days. It includes network addresses and a serial number, so take care who you share it with.</p>
+<ul class="counts"><li><span class="badge problem">Problem</span> 2</li><li><span class="badge warning">Warning</span> 18</li><li><span class="badge couldnotcheck">Couldn&#39;t check</span> 1</li><li><span class="badge healthy">Healthy</span> 14</li></ul>
 <h2>Needs attention</h2><div class="group">
 <div class="check">
 <div class="check-head"><h3>Free space on drive C</h3><span class="badge problem">Problem</span></div>
@@ -65,25 +65,49 @@ dd { margin: 0; overflow-wrap: anywhere; }
 <div class="check-head"><h3>Blue screens</h3><span class="badge warning">Warning</span></div>
 <p>1 in the last 30 days</p>
 <p class="fix"><b>What to do:</b> Install driver and firmware updates from the PC maker, and undo any recent hardware or driver change.</p>
-<details><summary>Details</summary><ul><li>Healthy means: None</li><li>The System log covers the full 30 days.</li><li>Blue screen: 2026-12-25 23:07</li><li>Stop code 0x0000009F on 2026-12-25 23:07</li></ul></details>
+<details><summary>Details</summary><ul><li>Healthy means: None</li><li>The System log covers the full 30 days.</li><li>Blue screen: 2026-12-26 00:33</li><li>Stop code 0x0000009F on 2026-12-26 00:33</li></ul></details>
 </div>
 <div class="check">
 <div class="check-head"><h3>Abrupt shutdowns</h3><span class="badge warning">Warning</span></div>
 <p>1 in the last 30 days</p>
 <p class="fix"><b>What to do:</b> If you didn&#39;t cut the power yourself, check the power supply, battery, overheating and freezes.</p>
-<details><summary>Details</summary><ul><li>Healthy means: None</li><li>The System log covers the full 30 days.</li><li>Power button held down: 1</li><li>Abrupt restart: 2026-12-18 15:55</li></ul></details>
+<details><summary>Details</summary><ul><li>Healthy means: None</li><li>The System log covers the full 30 days.</li><li>Power button held down: 1</li><li>Abrupt restart: 2026-12-18 17:21</li></ul></details>
 </div>
 <div class="check">
 <div class="check-head"><h3>App crashes and freezes</h3><span class="badge warning">Warning</span></div>
 <p>7 in the last 30 days</p>
 <p class="fix"><b>What to do:</b> Update, repair or reinstall: SampleEditor.exe.</p>
-<details><summary>Details</summary><ul><li>Healthy means: Under 5 for any one app</li><li>The Application log covers the full 30 days.</li><li>SampleEditor.exe: 6</li><li>SampleViewer.exe: 1</li></ul></details>
+<details><summary>Details</summary><ul><li>Healthy means: Under 5 for any one app</li><li>The Application log covers the full 30 days.</li><li>SampleEditor.exe: 6, 6 of them in SamplePlugin.dll (error 0xc0000005)</li><li>SampleViewer.exe: 1</li><li>The file named is where the crash showed up. Windows files such as ntdll.dll are rarely the cause.</li></ul></details>
+</div>
+<div class="check">
+<div class="check-head"><h3>Apps that won&#39;t open</h3><span class="badge warning">Warning</span></div>
+<p>2 failed launches in the last 30 days</p>
+<p class="fix"><b>What to do:</b> If these don&#39;t open, repair or reinstall them: SampleGame.exe.</p>
+<details><summary>Details</summary><ul><li>Healthy means: Under 2 for any one app</li><li>SampleGame.exe: 2, last 2026-12-26 02:57. The code execution cannot proceed because sample140.dll was not found.</li><li>Windows doesn&#39;t record every failed launch, so an app that closes quietly can be missed.</li><li>The Application log covers the full 30 days.</li><li>The System log covers the full 30 days.</li></ul></details>
+</div>
+<div class="check">
+<div class="check-head"><h3>Blocked apps</h3><span class="badge warning">Warning</span></div>
+<p>1 in the last 30 days</p>
+<p class="fix"><b>What to do:</b> If you need one of these apps, ask whoever manages this PC. Leave blocks you don&#39;t recognize.</p>
+<details><summary>Details</summary><ul><li>Healthy means: None</li><li>SAMPLETOOL.EXE: 1, last 2026-12-24 02:57. Blocked by a security rule (event 8004)</li><li>This PC has no log named Microsoft-Windows-AppLocker/Packaged app-Execution</li></ul></details>
+</div>
+<div class="check">
+<div class="check-head"><h3>Service failures</h3><span class="badge warning">Warning</span></div>
+<p>3 in the last 30 days</p>
+<p class="fix"><b>What to do:</b> Update or reinstall the program behind: Sample Sync Service.</p>
+<details><summary>Details</summary><ul><li>Healthy means: Under 2 for any one service</li><li>Sample Sync Service: 3, last 2026-12-27 02:57. Stopped unexpectedly (event 7034)</li><li>The System log covers the full 30 days.</li></ul></details>
+</div>
+<div class="check">
+<div class="check-head"><h3>Scheduled tasks</h3><span class="badge warning">Warning</span></div>
+<p>1 failed on their last run</p>
+<p class="fix"><b>What to do:</b> Open Task Scheduler and check these tasks. Code 0x80070002 means the program to run is missing.</p>
+<details><summary>Details</summary><ul><li>Healthy means: No failed last run in the last 30 days</li><li>\Sample Backup: result 0x80070002, 2026-12-26 02:57</li><li>\Sample\Sample Check: result 0x1, 2026-12-26 02:57 (this program&#39;s own code, may not be an error, not counted)</li><li>3 tasks looked at. Without admin rights, Windows can leave some out.</li><li>1 of Windows&#39; own tasks skipped</li></ul></details>
 </div>
 <div class="check">
 <div class="check-head"><h3>Reliability score</h3><span class="badge warning">Warning</span></div>
 <p>4.4 out of 10</p>
 <p class="fix"><b>What to do:</b> Run &quot;perfmon /rel&quot; to see which days and programs pulled the score down.</p>
-<details><summary>Details</summary><ul><li>Healthy means: 5 or higher out of 10</li><li>Scored 2026-12-27 22:31</li></ul></details>
+<details><summary>Details</summary><ul><li>Healthy means: 5 or higher out of 10</li><li>Scored 2026-12-27 23:57</li></ul></details>
 </div>
 <div class="check">
 <div class="check-head"><h3>Last security update</h3><span class="badge warning">Warning</span></div>
@@ -102,6 +126,30 @@ dd { margin: 0; overflow-wrap: anywhere; }
 <p>Restart needed</p>
 <p class="fix"><b>What to do:</b> Save your work and restart.</p>
 <details><summary>Details</summary><ul><li>Healthy means: No restart waiting</li><li>Windows Update is waiting</li></ul></details>
+</div>
+<div class="check">
+<div class="check-head"><h3>Registry damage</h3><span class="badge warning">Warning</span></div>
+<p>1 recovered in the last 30 days</p>
+<p class="fix"><b>What to do:</b> Back up your files, then check the drive results in this report. Damage often follows a power cut or a failing drive. Don&#39;t use a registry cleaner.</p>
+<details><summary>Details</summary><ul><li>Healthy means: None</li><li>The System log covers the full 30 days.</li><li>2026-12-26 00:33: \SystemRoot\System32\Config\SOFTWARE</li><li>2026-12-22 02:57: \??\Volume{0}\System Volume Information\SPP\SppCbsHiveStore{0} (belongs to a backup or an app, not counted)</li></ul></details>
+</div>
+<div class="check">
+<div class="check-head"><h3>User profiles</h3><span class="badge warning">Warning</span></div>
+<p>1 faulty now, 1 load errors in the last 30 days</p>
+<p class="fix"><b>What to do:</b> If sign-in works and your files are there, no rush. Otherwise restart and sign in again, then see Microsoft&#39;s &quot;We can&#39;t sign in to your account&quot; page. Back up C:\Users before any repair.</p>
+<details><summary>Details</summary><ul><li>Healthy means: No faults</li><li>Leftover backup entry: S-1-5-21-1-2-3-1001.bak for C:\Users\jsample</li><li>The Application log covers the full 30 days.</li><li>Signed in with a temporary profile (event 1511): 1, last 2026-12-20 02:57</li></ul></details>
+</div>
+<div class="check">
+<div class="check-head"><h3>Broken startup entries</h3><span class="badge warning">Warning</span></div>
+<p>1 point to a missing file</p>
+<p class="fix"><b>What to do:</b> Turn these off in Settings &gt; Apps &gt; Startup, or reinstall the program if you still use it.</p>
+<details><summary>Details</summary><ul><li>Healthy means: None</li><li>SampleGone: C:\Program Files\Removed App\Gone.exe -tray</li><li>5 entries looked at, 1 turned off and skipped</li><li>1 could not be judged: no full path, or access denied</li></ul></details>
+</div>
+<div class="check">
+<div class="check-head"><h3>Broken services</h3><span class="badge warning">Warning</span></div>
+<p>1 point to a missing file</p>
+<p class="fix"><b>What to do:</b> Reinstall the program, or install and then uninstall it to clear the leftover service.</p>
+<details><summary>Details</summary><ul><li>Healthy means: None that start with Windows</li><li>Sample Updater: &quot;C:\Program Files\Removed\Update.exe&quot; /svc</li><li>Sample Helper: C:\Program Files\Removed\Helper.exe (starts only on request, not counted)</li><li>4 services looked at</li><li>1 could not be judged: no full path, or access denied</li></ul></details>
 </div>
 <div class="check">
 <div class="check-head"><h3>Secure Boot certificates</h3><span class="badge warning">Warning</span></div>
@@ -125,6 +173,13 @@ dd { margin: 0; overflow-wrap: anywhere; }
 <div class="check-head"><h3>Drive wear: Sample USB Drive</h3><span class="badge couldnotcheck">Couldn&#39;t check</span></div>
 <p>This drive doesn&#39;t report its wear to Windows.</p>
 <details><summary>Details</summary><ul><li>Healthy means: Wear under 80% and no uncorrected errors</li></ul></details>
+</div>
+</div>
+<h2>Registry: no action needed</h2><div class="group">
+<div class="check">
+<div class="check-head"><h3>Registry size</h3><span class="badge healthy">Healthy</span></div>
+<p>Largest is 118.5 MB</p>
+<details><summary>Details</summary><ul><li>Healthy means: Under 500 MB a file, and 250 MB for SYSTEM</li><li>C:\Windows\System32\config\SOFTWARE: 118.5 MB</li><li>C:\Windows\System32\config\SYSTEM: 21.3 MB</li><li>C:\Windows\System32\config\SAM: 21.3 MB</li><li>C:\Windows\System32\config\SECURITY: 21.3 MB</li><li>C:\Windows\System32\config\DEFAULT: 21.3 MB</li></ul></details>
 </div>
 </div>
 <h2>Security: no action needed</h2><div class="group">
@@ -168,7 +223,7 @@ dd { margin: 0; overflow-wrap: anywhere; }
 <div class="check">
 <div class="check-head"><h3>Time since last restart</h3><span class="badge healthy">Healthy</span></div>
 <p>2 days</p>
-<details><summary>Details</summary><ul><li>Healthy means: Under 14 days</li><li>Last start: 2026-12-25 23:07</li></ul></details>
+<details><summary>Details</summary><ul><li>Healthy means: Under 14 days</li><li>Last start: 2026-12-26 00:33</li></ul></details>
 </div>
 </div>
 <h2>Storage: no action needed</h2><div class="group">
@@ -199,7 +254,7 @@ dd { margin: 0; overflow-wrap: anywhere; }
 </div>
 </div>
 <h2>About this device</h2>
-<div class="group"><dl><dt>Computer name</dt><dd>SAMPLE-LAPTOP</dd><dt>Joined to</dt><dd>Workgroup WORKGROUP</dd><dt>Make and model</dt><dd>LENOVO Sample Laptop 14</dd><dt>Serial number</dt><dd>SAMPLE00123</dd><dt>Windows</dt><dd>Microsoft Windows 11 Pro (build 26100)</dd><dt>Processor</dt><dd>Sample CPU 8-Core</dd><dt>Memory</dt><dd>16 GB</dd><dt>Graphics</dt><dd>Sample Graphics</dd><dt>Windows installed</dt><dd>2025-11-23</dd><dt>Last started</dt><dd>2026-12-25 23:07</dd></dl></div>
+<div class="group"><dl><dt>Computer name</dt><dd>SAMPLE-LAPTOP</dd><dt>Joined to</dt><dd>Workgroup WORKGROUP</dd><dt>Make and model</dt><dd>LENOVO Sample Laptop 14</dd><dt>Serial number</dt><dd>SAMPLE00123</dd><dt>Windows</dt><dd>Microsoft Windows 11 Pro (build 26100)</dd><dt>Processor</dt><dd>Sample CPU 8-Core</dd><dt>Memory</dt><dd>16 GB</dd><dt>Graphics</dt><dd>Sample Graphics</dd><dt>Windows installed</dt><dd>2025-11-23</dd><dt>Last started</dt><dd>2026-12-26 00:33</dd></dl></div>
 <h2>Hardware and network</h2>
 <details class="section"><summary>Network adapters (2)</summary>
 <div class="scroll"><table><thead><tr><th>Name</th><th>Hardware</th><th>Status</th><th>Speed</th><th>IP Addresses</th><th>Gateway</th><th>DNS Servers</th><th>DHCP</th><th>Mac Address</th></tr></thead><tbody>
@@ -212,7 +267,7 @@ dd { margin: 0; overflow-wrap: anywhere; }
 <tr><td>BIOS version</td><td>S1.23</td><td>Windows</td></tr>
 <tr><td>BIOS date</td><td>2025-03-14</td><td>Windows</td></tr>
 <tr><td>Motherboard</td><td>Sample Boards SB-100</td><td>Windows</td></tr>
-<tr><td>Boot mode</td><td>UEFI</td><td>Windows</td></tr>
+<tr><td>Boot mode</td><td>Not reported</td><td>Windows</td></tr>
 <tr><td>Virtualization</td><td>On</td><td>Windows</td></tr>
 <tr><td>SecureBoot</td><td>Enable</td><td>LENOVO</td></tr>
 <tr><td>WakeOnLAN</td><td>ACOnly</td><td>LENOVO</td></tr>
@@ -251,7 +306,7 @@ dd { margin: 0; overflow-wrap: anywhere; }
 </tbody></table></div></details>
 <details class="section"><summary>Drivers installed recently (1)</summary><p>Last 90 days. A Windows version upgrade reinstalls most drivers at once.</p>
 <div class="scroll"><table><thead><tr><th>Installed</th><th>Device</th><th>Type</th></tr></thead><tbody>
-<tr><td>2026-12-24 01:31</td><td>Sample Graphics</td><td>Display</td></tr>
+<tr><td>2026-12-24 02:57</td><td>Sample Graphics</td><td>Display</td></tr>
 </tbody></table></div></details>
 <details class="section"><summary>Programs installed recently (1)</summary><p>Last 90 days. Store apps, and programs with no install date, are not listed.</p>
 <div class="scroll"><table><thead><tr><th>Name</th><th>Version</th><th>Publisher</th><th>Installed</th></tr></thead><tbody>

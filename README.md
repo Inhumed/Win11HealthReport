@@ -5,11 +5,20 @@ Checks a Windows 11 PC and builds an offline HTML report with problems first. It
 
 ⚠ Not yet run on a real Windows 11 device, only tested with made-up data. See [open items](docs/open-items.md).
 
+It checks:
+- **Storage:** free space, drive health and wear, disk errors.
+- **Stability:** blue screens, abrupt shutdowns, app crashes and the file they crashed in, apps that won't open or were blocked, failing services and scheduled tasks.
+- **Updates:** Windows version, security updates, failed updates, pending restart.
+- **Registry:** damage, user profiles, startup entries and services that point to missing files, file size.
+- **Security and hardware:** antivirus, firewall, encryption, TPM, Secure Boot, battery, devices.
+
+It only reads the registry. It doesn't look for unused keys, because removing them can break Windows.
+
 Samples made from invented data: [report](docs/sample/report.html) (download it to view it as a page) and [log file for an LLM](docs/sample/logs-for-llm.md).
 
 ## Requirements
 - Windows 11 with 64-bit Windows PowerShell 5.1, which is built in. Nothing to install.
-- Admin rights are optional. Without them, drive wear, encryption, TPM and Secure Boot show as "Couldn't check".
+- Admin rights are optional. Without them, drive wear, registry size, encryption, TPM and Secure Boot show as "Couldn't check".
 
 ## How to run
 ⚠ These commands are untested on Windows. Open PowerShell (as administrator for every check), go to the folder you downloaded or cloned, then run:

@@ -1,5 +1,5 @@
 @{
-    # How far back to look for crashes, shutdowns, disk errors and failed updates.
+    # How far back to look for crashes, shutdowns, failures, registry damage, disk errors and failed updates.
     HistoryDays = 30
 
     # How far back to list installed updates, drivers and programs.
@@ -21,6 +21,12 @@
     BlueScreens = @{ WarningCount = 1; ProblemCount = 3 }
     AbruptShutdowns = @{ WarningCount = 1; ProblemCount = 5 }
     AppCrashes = @{ WarningCountPerApp = 5 }
+    AppLaunchFailures = @{ WarningCountPerApp = 2 }
+    ServiceFailures = @{ WarningCountPerService = 2 }
+    RegistryRecoveries = @{ WarningCount = 1; ProblemCount = 3 }
+    # Size of each registry file. Microsoft's own maximum is 2 GB, but for SYSTEM it is half the memory, up to 1.5 GB.
+    # Source: https://learn.microsoft.com/en-us/windows/win32/sysinfo/registry-storage-space
+    RegistrySizeMB = @{ Warning = 500; Problem = 1000; SystemWarning = 250; SystemProblem = 500 }
     ReliabilityIndex = @{ WarningBelow = 5; ProblemBelow = 3 }
     UptimeDays = @{ Warning = 14 }
     SecurityUpdateDays = @{ Warning = 45; Problem = 90 }
